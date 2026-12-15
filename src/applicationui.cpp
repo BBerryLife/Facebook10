@@ -1,19 +1,3 @@
-/*
- * Copyright (c) 2011-2015 BlackBerry Limited.
- *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
- *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- */
-
 #include "applicationui.hpp"
 
 #include <bb/cascades/Application>
@@ -21,43 +5,423 @@
 #include <bb/cascades/AbstractPane>
 #include <bb/cascades/LocaleHandler>
 
+#include <QtDeclarative/qdeclarative.h>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QLocale>
+#include <QStringList>
+#include <QTranslator>
+
+#include <signal.h>
+#include <unistd.h>
+
 using namespace bb::cascades;
 
-ApplicationUI::ApplicationUI() :
-        QObject()
+
+namespace
 {
+    // Thử tạo thư mục và ghi file thật để chắc chắn ghi được.
+    bool dirWritable(const QString &dir)
+    {
+        if (!QDir().mkpath(dir))
+            return false;
+        QFile t(dir + "/.w_test");
+        if (!t.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        t.write("x");
+        t.close();
+        QFile::remove(dir + "/.w_test");
+        return true;
+    }
+
+    QStringList logDirCandidates()
+    {
+        QStringList c;
+        c << QDir::currentPath() + "/shared/documents/Facebook10";
+        c << QString("/accounts/1000/shared/documents/Facebook10");
+        c << QString("/accounts/1000/shared/misc/Facebook10");
+        return c;
+    }
+
+    QString tailOf(const QString &path, int maxBytes)
+    {
+        QFile f(path);
+        if (!f.open(QIODevice::ReadOnly))
+            return QString("(khong doc duoc)");
+        qint64 size = f.size();
+        if (size > maxBytes)
+            f.seek(size - maxBytes);
+        return QString::fromUtf8(f.readAll());
+    }
+
+    QString listDir(const QString &dir)
+    {
+        QString out;
+        QFileInfoList l = QDir(dir).entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
+        if (l.isEmpty())
+            return "  (trong hoac khong ton tai)\n";
+        for (int i = 0; i < l.size(); ++i)
+            out += QString("  %1  (%2 bytes)\n").arg(l.at(i).fileName()).arg(l.at(i).size());
+        return out;
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* FbCoreController                                                    */
+/* ------------------------------------------------------------------ */
+
+FbCoreController::FbCoreController(QObject *parent) :
+        QObject(parent),
+        m_process(new QProcess(this)),
+        m_restartTimer(new QTimer(this)),
+        m_tickTimer(new QTimer(this)),
+        m_state("stopped"),
+        m_port(47835),
+        m_failures(0),
+        m_stopping(false)
+{
+    // Thư mục làm việc của app BB10 là sandbox: app/, data/, shared/, tmp/
+    m_root = QDir::currentPath();
+    m_corePath = m_root + "/app/native/fbcore";
+    m_dataDir = m_root + "/data/fbcore";
+    // Chọn thư mục log ghi được đầu tiên; nếu không có thì dùng thư mục data.
+    m_logDir = m_dataDir + "/logs";
+    QStringList cands = logDirCandidates();
+    for (int i = 0; i < cands.size(); ++i) {
+        if (dirWritable(cands.at(i))) {
+            m_logDir = cands.at(i);
+            break;
+        }
+    }
+
+    m_restartTimer->setSingleShot(true);
+
+    connect(m_process, SIGNAL(started()), this, SLOT(onStarted()));
+    connect(m_process, SIGNAL(finished(int, QProcess::ExitStatus)),
+            this, SLOT(onFinished(int, QProcess::ExitStatus)));
+    connect(m_process, SIGNAL(error(QProcess::ProcessError)),
+            this, SLOT(onError(QProcess::ProcessError)));
+    connect(m_restartTimer, SIGNAL(timeout()), this, SLOT(onRestartTimeout()));
+
+    // Nhịp 2 giây cho QML (QTimer không dùng trực tiếp được trong QML Cascades)
+    m_tickTimer->setInterval(2000);
+    connect(m_tickTimer, SIGNAL(timeout()), this, SIGNAL(tick()));
+    m_tickTimer->start();
+}
+
+FbCoreController::~FbCoreController()
+{
+    stop();
+}
+
+void FbCoreController::setState(const QString &state, const QString &error)
+{
+    m_state = state;
+    if (!error.isEmpty())
+        m_lastError = error;
+    emit stateChanged();
+}
+
+void FbCoreController::killStale()
+{
+    // Nếu lần chạy trước bị tắt đột ngột, fbcore cũ có thể còn giữ cổng.
+    QFile pidFile(m_dataDir + "/fbcore.pid");
+    if (pidFile.exists() && pidFile.open(QIODevice::ReadOnly)) {
+        int pid = QString::fromLatin1(pidFile.readAll()).trimmed().toInt();
+        pidFile.close();
+        if (pid > 1) {
+            if (::kill(pid, SIGTERM) == 0)
+                ::usleep(300000);
+        }
+        QFile::remove(m_dataDir + "/fbcore.pid");
+    }
+}
+
+void FbCoreController::start()
+{
+    if (m_process->state() != QProcess::NotRunning)
+        return;
+
+    m_stopping = false;
+    m_restartTimer->stop();
+
+    QDir().mkpath(m_dataDir);
+    QDir().mkpath(m_logDir);
+
+    if (!QFile::exists(m_corePath)) {
+        setState("missing", "Khong tim thay " + m_corePath);
+        return;
+    }
+
+    killStale();
+
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("LD_LIBRARY_PATH",
+               m_root + "/app/native/lib:" + m_root + "/app/native:"
+               "/usr/lib/qt4/lib:/base/usr/lib:/base/lib:/base/lib/dll:/proc/boot");
+    m_process->setProcessEnvironment(env);
+    m_process->setWorkingDirectory(m_dataDir);
+    m_process->setStandardOutputFile(m_dataDir + "/fbcore_out.txt");
+    m_process->setStandardErrorFile(m_dataDir + "/fbcore_err.txt");
+
+    QStringList args;
+    args << "--data" << m_dataDir
+         << "--logdir" << m_logDir
+         << "--port" << QString::number(m_port);
+
+    setState("starting");
+    m_startedAt = QDateTime::currentDateTime();
+    m_process->start(m_corePath, args);
+}
+
+void FbCoreController::stop()
+{
+    m_stopping = true;
+    m_restartTimer->stop();
+
+    if (m_process->state() != QProcess::NotRunning) {
+        m_process->terminate();
+        if (!m_process->waitForFinished(1500)) {
+            m_process->kill();
+            m_process->waitForFinished(500);
+        }
+    }
+    QFile::remove(m_dataDir + "/fbcore.pid");
+    setState("stopped");
+}
+
+void FbCoreController::restart()
+{
+    stop();
+    m_failures = 0;
+    start();
+}
+
+void FbCoreController::onStarted()
+{
+    QDir().mkpath(m_dataDir);
+    QFile pidFile(m_dataDir + "/fbcore.pid");
+    if (pidFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+        pidFile.write(QByteArray::number((qint64) m_process->pid()));
+        pidFile.close();
+    }
+    setState("running");
+}
+
+void FbCoreController::onFinished(int exitCode, QProcess::ExitStatus status)
+{
+    QFile::remove(m_dataDir + "/fbcore.pid");
+    if (m_stopping) {
+        setState("stopped");
+        return;
+    }
+
+    QString why = QString("fbcore thoat (code %1, %2)")
+            .arg(exitCode)
+            .arg(status == QProcess::CrashExit ? "crash" : "normal");
+
+    // Chạy ổn định > 15 giây thì coi như lần lỗi liên tiếp được reset.
+    if (m_startedAt.secsTo(QDateTime::currentDateTime()) > 15)
+        m_failures = 0;
+
+    setState("exited", why);
+    scheduleRestart();
+}
+
+void FbCoreController::onError(QProcess::ProcessError error)
+{
+    if (error == QProcess::FailedToStart) {
+        setState("failed", "Khong khoi dong duoc fbcore (kiem tra quyen thuc thi / duong dan)");
+        if (!m_stopping)
+            scheduleRestart();
+    }
+}
+
+void FbCoreController::scheduleRestart()
+{
+    m_failures++;
+    if (m_failures > 8) {
+        setState("crashed", m_lastError);
+        return;
+    }
+    m_restartTimer->start(m_failures * 1500);
+}
+
+void FbCoreController::onRestartTimeout()
+{
+    start();
+}
+
+QString FbCoreController::readErrorLog() const
+{
+    QFile f(m_dataDir + "/fbcore_err.txt");
+    if (!f.open(QIODevice::ReadOnly))
+        return QString();
+    qint64 size = f.size();
+    if (size > 3000)
+        f.seek(size - 3000);
+    return QString::fromUtf8(f.readAll());
+}
+
+QString FbCoreController::exportLog()
+{
+    QString t = QDateTime::currentDateTime().toString("yyyyMMdd_HHmmss");
+    QString body;
+    body += "=== Facebook10 log " + t + " ===\n";
+    body += "state: " + m_state + "\n";
+    body += "lastError: " + m_lastError + "\n";
+    body += "port: " + QString::number(m_port) + "\n";
+    body += "cwd: " + m_root + "\n";
+    body += "core: " + m_corePath + "  exists=" + (QFile::exists(m_corePath) ? "yes" : "no")
+            + "  size=" + QString::number(QFileInfo(m_corePath).size()) + "\n";
+    body += "dataDir: " + m_dataDir + "\n";
+    body += "logDir: " + m_logDir + "\n";
+    body += "restart failures: " + QString::number(m_failures) + "\n";
+    body += "translator: " + m_translatorInfo + "\n\n";
+
+    body += "--- files in dataDir ---\n" + listDir(m_dataDir) + "\n";
+    body += "--- files in logDir ---\n" + listDir(m_logDir) + "\n";
+
+    body += "--- fbcore_err.txt (tail) ---\n" + tailOf(m_dataDir + "/fbcore_err.txt", 20000) + "\n\n";
+    body += "--- fbcore_out.txt (tail) ---\n" + tailOf(m_dataDir + "/fbcore_out.txt", 20000) + "\n\n";
+
+    // Các file log do chính fbcore ghi trong logDir (trừ file export cũ)
+    QFileInfoList l = QDir(m_logDir).entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
+    for (int i = 0; i < l.size(); ++i) {
+        if (l.at(i).fileName().startsWith("export_"))
+            continue;
+        body += "--- " + l.at(i).fileName() + " (tail) ---\n" + tailOf(l.at(i).absoluteFilePath(), 20000) + "\n\n";
+    }
+
+    // Ghi ra mọi nơi ghi được để chắc chắn bạn tìm thấy.
+    QStringList targets = logDirCandidates();
+    targets << m_dataDir;
+    QString report;
+    QByteArray data = body.toUtf8();
+    for (int i = 0; i < targets.size(); ++i) {
+        if (!dirWritable(targets.at(i)))
+            continue;
+        QString path = targets.at(i) + "/export_" + t + ".txt";
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            f.write(data);
+            f.close();
+            report += "Da ghi: " + path + "\n";
+        }
+    }
+    if (report.isEmpty())
+        report = "Khong ghi duoc log o dau ca (kiem tra quyen access_shared).\n";
+    return report + "\n" + body.left(1500);
+}
+
+QString FbCoreController::saveText(const QString &name, const QString &text)
+{
+    // Chỉ giữ ký tự an toàn trong tên file
+    QString safe = name;
+    for (int i = 0; i < safe.size(); ++i) {
+        QChar c = safe.at(i);
+        if (!(c.isLetterOrNumber() || c == QChar('.') || c == QChar('_') || c == QChar('-')))
+            safe[i] = QChar('_');
+    }
+    QStringList targets = logDirCandidates();
+    targets << m_dataDir;
+    QByteArray data = text.toUtf8();
+    QString report;
+    for (int i = 0; i < targets.size(); ++i) {
+        if (!dirWritable(targets.at(i)))
+            continue;
+        QString path = targets.at(i) + "/" + safe;
+        QFile f(path);
+        if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            f.write(data);
+            f.close();
+            report += path + " (" + QString::number(data.size()) + " bytes)\n";
+        }
+    }
+    if (report.isEmpty())
+        report = "KHONG GHI DUOC " + safe + "\n";
+    return report;
+}
+
+/* ------------------------------------------------------------------ */
+/* ApplicationUI                                                       */
+/* ------------------------------------------------------------------ */
+
+ApplicationUI::ApplicationUI() :
+        QObject(),
+        m_pCore(0),
+        m_pCompat(0)
+{
+    // Lõi fbcore (tạo trước để ghi nhận thông tin bản dịch; chưa start)
+    m_pCore = new FbCoreController(this);
+
     // prepare the localization
     m_pTranslator = new QTranslator(this);
     m_pLocaleHandler = new LocaleHandler(this);
 
     bool res = QObject::connect(m_pLocaleHandler, SIGNAL(systemLanguageChanged()), this, SLOT(onSystemLanguageChanged()));
-    // This is only available in Debug builds
     Q_ASSERT(res);
-    // Since the variable is not used in the app, this is added to avoid a
-    // compiler warning
     Q_UNUSED(res);
 
     // initial load
     onSystemLanguageChanged();
 
-    // Create scene document from main.qml asset, the parent is set
-    // to ensure the document gets destroyed properly at shut down.
+    QObject::connect(QCoreApplication::instance(), SIGNAL(aboutToQuit()), m_pCore, SLOT(stop()));
+    m_pCore->start();
+
+    // Đăng ký các kiểu C++ của module com.facebook.bb10 mà QML gốc import.
+    qmlRegisterType<QTimer>("com.facebook.bb10", 1, 0, "QTimer");
+    qmlRegisterType<ConstantsHolderWrapper>("com.facebook.bb10", 1, 0, "ConstantsHolderWrapper");
+    qmlRegisterType<A11yLoader>("com.facebook.bb10", 1, 0, "A11yLoader");
+
+    m_pCompat = new CompatibilityManager(this);
+
+    // Khung chính tạm thời: đăng nhập (UI gốc) + menu công cụ.
     QmlDocument *qml = QmlDocument::create("asset:///main.qml").parent(this);
+    qml->setContextProperty("fbcore", m_pCore);
+    qml->setContextProperty("compatibilityManager", m_pCompat);
 
-    // Create root object for the UI
     AbstractPane *root = qml->createRootObject<AbstractPane>();
-
-    // Set created root object as the application scene
     Application::instance()->setScene(root);
 }
 
 void ApplicationUI::onSystemLanguageChanged()
 {
     QCoreApplication::instance()->removeTranslator(m_pTranslator);
-    // Initiate, load and install the application translation files.
-    QString locale_string = QLocale().name();
-    QString file_name = QString("Facebook10_%1").arg(locale_string);
-    if (m_pTranslator->load(file_name, "app/native/qm")) {
-        QCoreApplication::instance()->installTranslator(m_pTranslator);
+
+    // Bản dịch gốc của Facebook (id-based): facebook_<locale>.qm.
+    // Đặt trong assets/qm (không bị "Clean" xoá như translations/*.qm); thư mục qm là dự phòng.
+    QString root = QDir::currentPath();
+    QString localeName = QLocale().name();            // vd en_US
+    QString lang = localeName.section('_', 0, 0);     // vd en
+
+    QStringList dirs;
+    dirs << root + "/app/native/assets/qm" << root + "/app/native/qm";
+    QStringList names;
+    names << "facebook_" + localeName << "facebook_" + lang << "facebook_en" << "facebook";
+
+    QString info = "locale=" + localeName + "; ";
+    bool loaded = false;
+    for (int d = 0; d < dirs.size() && !loaded; ++d) {
+        for (int n = 0; n < names.size() && !loaded; ++n) {
+            QString path = dirs.at(d) + "/" + names.at(n) + ".qm";
+            if (QFile::exists(path) && m_pTranslator->load(path)) {
+                QCoreApplication::instance()->installTranslator(m_pTranslator);
+                info += "da nap " + path;
+                loaded = true;
+            }
+        }
     }
+    if (!loaded) {
+        info += "KHONG nap duoc ban dich. ";
+        for (int d = 0; d < dirs.size(); ++d) {
+            QDir dir(dirs.at(d));
+            info += dirs.at(d) + (dir.exists() ? QString(" (%1 file); ").arg(dir.entryList(QStringList("*.qm")).size())
+                                               : QString(" (khong ton tai); "));
+        }
+    }
+    if (m_pCore)
+        m_pCore->setTranslatorInfo(info);
 }

@@ -1,0 +1,10 @@
+<model>
+	  <item title="Your Profile" />
+	<header title="Favorites">
+		<item title="News Feed" />
+		<item title="Friends" />
+	</header>
+	<header title="">
+		<item title="Logout" />
+	</header>
+</model>

@@ -26,7 +26,7 @@
 
     <!-- A universally unique application identifier. Must be unique across all BlackBerry 10 applications.
          Using a reverse DNS-style name as the id is recommended. (Eg. com.example.ExampleApplication.) Required. -->
-    <id>com.example.Facebook10</id>
+    <id>com.bberrylife.Facebook10</id>
     <configuration name="Device-Debug">
        <platformArchitecture>armle-v7</platformArchitecture>
        <asset path="arm/o.le-v7-g/Facebook10" entry="true" type="Qnx/Elf">Facebook10</asset>
@@ -63,13 +63,12 @@
 
     <!-- Description, displayed in the BlackBerry 10 application installer.
          May have multiple values for each language. See samples or xsd schema file. Optional. -->
-    <description>The Facebook10 application</description>
+    <description>Facebook for BlackBerry 10 (revived)</description>
 
     <!-- Copyright information. Optional. -->
     <!-- <copyright></copyright> -->
 
     <!--  Name of author which is used for signing. Must match the developer name of your development certificate. -->
-    <author>Example Inc.</author>
 
     <!--  Unique author ID assigned by signing authority. Required if using debug tokens. -->
     <!-- <authorId>ABC1234YjsnUk235h</authorId> -->
@@ -80,11 +79,47 @@
     </initialWindow>
 
     <!--  The icon for the application, which should be 114x114. -->
+    <category>core.internet</category>
+    <author>BBerryLife</author>
+
     <icon>
-        <image>icon.png</image>
+        <image>90x90_facebook.png</image>
+        <image>94x94_facebook.png</image>
+        <image>96x96_facebook.png</image>
+        <image>114x114_facebook.png</image>
+        <image>120x120_facebook.png</image>
+        <image>154x154_facebook.png</image>
     </icon>
 
+    <splashScreens>
+        <image>splash.png</image>
+        <image>splash_720x720.png</image>
+        <image>splash_landscape.png</image>
+        <image>splash_720x1280.png</image>
+        <image>splash_1280x720.png</image>
+        <image>splash_1920x1080.png</image>
+        <image>splash_1080x1920.png</image>
+        <image>splash_1440x1440.png</image>
+    </splashScreens>
+
     <asset path="icon.png">icon.png</asset>
+    <asset path="90x90_facebook.png">90x90_facebook.png</asset>
+    <asset path="94x94_facebook.png">94x94_facebook.png</asset>
+    <asset path="96x96_facebook.png">96x96_facebook.png</asset>
+    <asset path="114x114_facebook.png">114x114_facebook.png</asset>
+    <asset path="120x120_facebook.png">120x120_facebook.png</asset>
+    <asset path="154x154_facebook.png">154x154_facebook.png</asset>
+    <asset path="splash.png">splash.png</asset>
+    <asset path="splash_720x720.png">splash_720x720.png</asset>
+    <asset path="splash_landscape.png">splash_landscape.png</asset>
+    <asset path="splash_720x1280.png">splash_720x1280.png</asset>
+    <asset path="splash_1280x720.png">splash_1280x720.png</asset>
+    <asset path="splash_1920x1080.png">splash_1920x1080.png</asset>
+    <asset path="splash_1080x1920.png">splash_1080x1920.png</asset>
+    <asset path="splash_1440x1440.png">splash_1440x1440.png</asset>
+
+    <!-- Loi fbcore (Go) cua FacebookX, phai la Qnx/Elf de co quyen thuc thi -->
+    <asset path="core/fbcore" type="Qnx/Elf">fbcore</asset>
     <asset path="assets">assets</asset>
 
     <!-- Locale support -->
@@ -94,6 +129,21 @@
 
     <!-- Request permission to execute native code.  Required for native applications. -->
     <permission system="true">run_native</permission>
+    <permission>access_internet</permission>
+    <permission>access_shared</permission>
+    <permission>run_when_backgrounded</permission>
+    <permission>access_location_services</permission>
+    <permission>post_notification</permission>
+    <permission>access_wifi_public</permission>
+    <permission system="true">_sys_headless_nostop</permission>
+    <permission system="true">_sys_run_headless</permission>
+    <permission>read_device_identifying_information</permission>
+    <permission>access_pimdomain_messages</permission>
+    <permission>access_pimdomain_calendars</permission>
+    <permission>use_camera</permission>
+    <permission>use_camera_desktop</permission>
     <env var="LD_LIBRARY_PATH" value="app/native/lib:/usr/lib/qt4/lib"/>
+    <env var="CS4_ASSET_CACHE_ENABLED" value=""/>
+    <env var="CASCADES_THEME" value="bright"/>
 
 </qnx>

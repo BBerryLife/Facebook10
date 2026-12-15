@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!--
+  
+   Copyright (c) 2011, 2012 Research In Motion Limited.
+  
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+  
+   http://www.apache.org/licenses/LICENSE-2.0
+  
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
+  
+-->
+<qnx xmlns="http://www.qnx.com/schemas/application/1.0">
+
+<!-- BlackBerry Tablet OS application descriptor file.
+
+    Specifies parameters for identifying, installing, and launching native applications on BlackBerry Tablet OS.
+
+-->
+
+    <!-- Signed Packet ID -->
+	<packageId>gYABgPNVFtmlTnTGF_U0dFfTvgQ</packageId>
+	
+    <!-- A universally unique application identifier. Must be unique across all BlackBerry Tablet OS applications.
+         Using a reverse DNS-style name as the id is recommended. (Eg. com.example.ExampleApplication.) Required. -->
+    <id>sys.socialconnect.facebook</id>
+
+    <!-- The name that is displayed in the BlackBerry Tablet OS application installer. 
+         May have multiple values for each language. See samples or xsd schema file. Optional. -->
+
+    <name>FacebookShareTarget</name>
+    
+    <!-- A string value of the format <0-999>.<0-999>.<0-999> that represents application version which can be used to check for application upgrade. 
+         Values can also be 1-part or 2-part. It is not necessary to have a 3-part value.
+         An updated version of application must have a versionNumber value higher than the previous version. Required. -->
+    <versionNumber>10.3.1</versionNumber>
+
+    <!-- Fourth digit segment of the package version. First three segments are taken from the 
+         <versionNumber> element.  Must be an integer from 0 to 2^16-1 -->
+    <buildId>32</buildId>
+                 
+    <!-- A string value (such as "v1", "2.5", or "Alpha 1") that represents the version of the application, as it should be shown to users. Optional. -->
+    <!-- <versionLabel></versionLabel> -->
+
+    <!-- Description, displayed in the BlackBerry Tablet OS application installer.
+         May have multiple values for each language. See samples or xsd schema file. Optional. -->
+    <description>The FacebookShareTarget application</description>
+
+    <!-- Copyright information. Optional. -->
+    <!-- <copyright></copyright> -->
+
+    <!--  Name of author which is used for signing. Must match the developer name of your development certificate. -->
+    <author>Research In Motion</author>
+    
+    <!--  Unique author ID assigned by signing authority. Required if using debug tokens. -->
+    <!-- <authorId>ABC1234YjsnUk235h</authorId> -->
+   
+    <!-- Application (UI) entry point -->
+    <entryPoint id="e1">
+        <name>Facebook</name>
+    </entryPoint>
+
+    <!-- Service entry point -->
+    <entryPoint id="facebookservice">
+        <name>Facebook Service</name>
+
+		<arg>-t</arg>
+		<arg>300</arg>
+        <arg>libfacebook_plugin.so.1</arg>
+
+        <!-- FIXME: Once we create the proper capabilities, change these
+             permissions to 600 -->
+    	<entryProperty var="path"
+                       value="(cg660)sys.socialconnect.facebook/default:(cg660)sys.facebook/default:(fg660)sys.socialconnect.facebook/default:(fg660)sys.facebook/default" />
+    	<action system="true">_sys_run_service</action>
+        <entryProperty var="timeout" value="20" />   	
+    	<entryPointType>Qnx/Elf</entryPointType>   
+    </entryPoint>
+
+    <initialWindow>
+        <systemChrome>none</systemChrome>
+        <transparent>false</transparent>
+        <autoOrients>true</autoOrients>
+    </initialWindow>
+   
+    <!--  The category where the application appears. Either core.games or core.media. -->
+    <category>core.games</category>
+    <configuration id="com.qnx.qcc.toolChain.534550868" name="Default">
+       <platformArchitecture>armle-v7</platformArchitecture>
+       <asset entryPointId="e1" path="arm/o.le-v7-g/FacebookShareTarget" entry="true" type="Qnx/Elf">FacebookShareTarget</asset>
+       <asset entryPointId="facebookservice" path="../../service/service_app/arm/o.le-v7-g/service_app" type="Qnx/Elf">service_app</asset>
+       <asset path="../../provider/facebook/plugin/arm/o.le-v7-g/libfacebook_plugin.so" type="Qnx/Elf">lib/libfacebook_plugin.so.1</asset> 
+       <asset path="../graphapi/arm/o.le-v7-g/libgraphapi.so" type="Qnx/Elf">lib/libgraphapi.so.1</asset>
+    </configuration>
+    <configuration id="com.qnx.qcc.toolChain.1260430232" name="Device-Debug">
+       <platformArchitecture>armle-v7</platformArchitecture>
+       <asset entryPointId="e1" path="arm/o.le-v7-g/FacebookShareTarget" entry="true" type="Qnx/Elf">FacebookShareTarget</asset>
+       <asset entryPointId="facebookservice" path="../../service/service_app/arm/o.le-v7-g/service_app" type="Qnx/Elf">service_app</asset>
+       <asset path="../../provider/facebook/plugin/arm/o.le-v7-g/libfacebook_plugin.so" type="Qnx/Elf">lib/libfacebook_plugin.so.1</asset> 
+       <asset path="../graphapi/arm/o.le-v7-g/libgraphapi.so" type="Qnx/Elf">lib/libgraphapi.so.1</asset>
+    </configuration>
+    <configuration id="com.qnx.qcc.toolChain.675432653" name="Device-Release">
+       <platformArchitecture>armle-v7</platformArchitecture>
+       <asset entryPointId="e1" path="arm/o.le-v7/libFacebookShareTarget.so.1.0.0" entry="true" type="Qnx/Elf">libFacebookShareTarget.so.1.0.0</asset>
+       <asset entryPointId="facebookservice" path="../../service/service_app/arm/o.le-v7/service_app" type="Qnx/Elf">service_app</asset>
+       <asset path="../../provider/facebook/plugin/arm/o.le-v7/libfacebook_plugin.so" type="Qnx/Elf">lib/libfacebook_plugin.so.1</asset>
+       <asset path="../graphapi/arm/o.le-v7/libgraphapi.so" type="Qnx/Elf">lib/libgraphapi.so.1</asset>
+       <entryPointType>Qnx/Cascades</entryPointType> 
+    </configuration>
+    <configuration id="com.qnx.qcc.toolChain.1395836451" name="Simulator-Debug">
+       <platformArchitecture>x86</platformArchitecture>
+       <asset entryPointId="e1" path="x86/o-g/FacebookShareTarget" entry="true" type="Qnx/Elf">FacebookShareTarget</asset>
+       <asset entryPointId="facebookservice" path="../../service/service_app/x86/o-g/service_app" type="Qnx/Elf">service_app</asset>
+       <asset path="../../provider/facebook/plugin/x86/o-g/libfacebook_plugin.so" type="Qnx/Elf">lib/libfacebook_plugin.so.1</asset> 
+       <asset path="../graphapi/x86/o-g/libgraphapi.so" type="Qnx/Elf">lib/libgraphapi.so.1</asset> 
+    </configuration>
+    
+    <!--  The icon for the application, which should be 86x86. -->
+    <icon>
+        <image>ca_facebook.png</image>
+    </icon>
+
+    <asset path="assets">assets</asset>
+    <asset path="../ShareTargetLib/assets">assets</asset>
+    <asset path="assets/ca_facebook.png">ca_facebook.png</asset>
+     
+    <!--  The splash screen that will appear when your application is launching. Should be 1024x600. -->
+    <!-- <splashscreen></splashscreen> -->
+    
+    <!-- Locale support     -->
+    <asset path="translations/qm">translations/qm</asset> 
+    <asset path="../ShareTargetLib/translations/qm">translations/qm</asset>
+
+    
+    <!-- Request permission to execute native code.  Required for native applications. -->
+    <action system="true">run_native</action>
+    <action system="true">hidden</action>
+    <action>access_shared</action>
+    
+    <action>access_pim</action>
+    <action>access_pimdata_personal</action>
+    <action>access_personal_shared</action>
+    <action>gain_pim_group</action>
+    <action>social_connect_applications</action>
+    <action system="true">permanent</action>
+    <permission>read_device_identifying_information</permission>
+    <!-- <permission system="true">_sys_use_consumer_push</permission> -->
+    <permission>use_navigator_background</permission>
+    <action>use_notify_system</action>
+    
+    <env var="LD_LIBRARY_PATH" value="app/native/lib:/usr/lib/qt4/lib"/>
+    <env var="CS4_ASSET_CACHE_ENABLED" value=""/>
+	<env var="CASCADES_THEME" value="bright"/>
+
+    <invoke-target id="Facebook">
+       <entry-point-id>e1</entry-point-id>
+       <type>card.composer</type>
+    </invoke-target> 
+    
+    <!--  The permissions requested by your application. -->
+    <!--  <action>access_shared</action> -->
+    <!--  <action>record_audio</action> -->
+    <!--  <action>read_geolocation</action> -->
+    <!--  <action>use_camera</action> -->
+    <!--  <action>access_internet</action> -->
+    <!--  <action>play_audio</action> -->
+    <!--  <action>post_notification</action> -->
+    <!--  <action>set_audio_volume</action> -->
+    <!--  <action>read_device_identifying_information</action> -->
+
+</qnx>

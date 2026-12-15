@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<qnx xmlns="http://www.qnx.com/schemas/application/1.0">
+    <id>com.vinhpassport.facebookxlite1</id>
+    <name>FacebookX</name>
+    <versionNumber>1.0.0</versionNumber>
+    <buildId>45</buildId>
+    <description>FacebookX - Facebook thuan BlackBerry 10, khong can may chu</description>
+    <author>VinhPassport</author>
+    <initialWindow>
+        <aspectRatio>portrait</aspectRatio>
+        <autoOrients>true</autoOrients>
+        <systemChrome>none</systemChrome>
+    </initialWindow>
+    <icon><image>iconx114.png</image></icon>
+    <env var="CASCADES_THEME" value="bright"/>
+    <asset path="assets">assets</asset>
+    <asset path="engine">engine</asset>
+    <asset path="iconx114.png">iconx114.png</asset>
+    <invoke-target id="com.vinhpassport.facebookxlite1.post">
+        <invoke-target-type>application</invoke-target-type>
+        <filter>
+            <action>bb.action.OPEN</action>
+            <mime-type>application/vnd.facebookxlite1.post</mime-type>
+            <property var="uris" value="data://local"/>
+        </filter>
+        <filter>
+            <action>bb.action.VIEW</action>
+            <action>bb.action.OPEN</action>
+            <mime-type>*</mime-type>
+            <property var="uris" value="facebookxlite1:"/>
+        </filter>
+    </invoke-target>
+    <permission system="true">run_native</permission>
+    <permission>access_internet</permission>
+    <permission>access_shared</permission>
+    <permission>run_when_backgrounded</permission>
+</qnx>
