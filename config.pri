@@ -59,7 +59,16 @@ config_pri_assets {
         $$quote($$BASEDIR/assets/ConstantsManager.qml) \
         $$quote($$BASEDIR/assets/ConversionUtility.qml) \
         $$quote($$BASEDIR/assets/Facebook10Diag.qml) \
+        $$quote($$BASEDIR/assets/Facebook10EntitySheet.qml) \
+        $$quote($$BASEDIR/assets/Facebook10Feed.qml) \
+        $$quote($$BASEDIR/assets/Facebook10FeedList.qml) \
+        $$quote($$BASEDIR/assets/Facebook10GroupsPage.qml) \
         $$quote($$BASEDIR/assets/Facebook10Login.qml) \
+        $$quote($$BASEDIR/assets/Facebook10Notifs.qml) \
+        $$quote($$BASEDIR/assets/Facebook10PostDetail.qml) \
+        $$quote($$BASEDIR/assets/Facebook10SearchPage.qml) \
+        $$quote($$BASEDIR/assets/Facebook10Sidebar.qml) \
+        $$quote($$BASEDIR/assets/Facebook10VideoSheet.qml) \
         $$quote($$BASEDIR/assets/FriendBody.qml) \
         $$quote($$BASEDIR/assets/FriendRequestCell.qml) \
         $$quote($$BASEDIR/assets/FriendsDialog.qml) \

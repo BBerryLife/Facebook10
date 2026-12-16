@@ -6,15 +6,23 @@
 #include <bb/cascades/LocaleHandler>
 
 #include <QtDeclarative/qdeclarative.h>
+#include <QtDeclarative/QDeclarativeEngine>
+#include <QtDeclarative/QDeclarativeContext>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QLocale>
 #include <QStringList>
+#include <QMutex>
+#include <QMutexLocker>
+#include <QDateTime>
 #include <QTranslator>
 
 #include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 using namespace bb::cascades;
@@ -56,6 +64,53 @@ namespace
         return QString::fromUtf8(f.readAll());
     }
 
+    // Ghi thông điệp Qt/QML (console.log, cảnh báo, lỗi nạp file QML...) vào console.log.
+    // File được giữ mở; các dòng cảnh báo lặp lại vô ích chỉ được đếm để không làm chậm app.
+    QString g_consolePath;
+    QFile *g_consoleFile = 0;
+    QMutex g_consoleMutex;
+    int g_noiseCount = 0;
+
+    bool isNoiseMsg(const char *msg)
+    {
+        return strstr(msg, "Invalid scaling method")
+            || strstr(msg, "ConstantsManager: cannot find cppSource")
+            || strstr(msg, "preferredWidth is NOT set");
+    }
+
+    void writeConsoleLine(const char *tag, const char *msg, bool flushNow)
+    {
+        if (!g_consoleFile)
+            return;
+        QByteArray line = QDateTime::currentDateTime().toString("MM-dd HH:mm:ss").toUtf8();
+        line += " ";
+        line += tag;
+        line += " ";
+        line += msg;
+        line += "\n";
+        g_consoleFile->write(line);
+        if (flushNow)
+            g_consoleFile->flush();
+    }
+
+    void fb10MsgHandler(QtMsgType type, const char *msg)
+    {
+        QMutexLocker lock(&g_consoleMutex);
+        if (type != QtFatalMsg && isNoiseMsg(msg)) {
+            ++g_noiseCount;
+            if (g_noiseCount == 1 || g_noiseCount % 500 == 0) {
+                QByteArray s = "(log lap lai da luoc bot, tong so dong: " + QByteArray::number(g_noiseCount) + ")";
+                writeConsoleLine("N", s.constData(), true);
+            }
+            return;
+        }
+        fprintf(stderr, "%s\n", msg);
+        const char *tag = (type == QtWarningMsg) ? "W" : (type == QtCriticalMsg) ? "C" : (type == QtFatalMsg) ? "F" : "D";
+        writeConsoleLine(tag, msg, true);
+        if (type == QtFatalMsg)
+            abort();
+    }
+
     QString listDir(const QString &dir)
     {
         QString out;
@@ -95,6 +150,21 @@ FbCoreController::FbCoreController(QObject *parent) :
             break;
         }
     }
+
+    // Bắt log console của QML và lỗi nạp file; giữ file dưới ~600 KB
+    QDir().mkpath(m_dataDir);
+    g_consolePath = m_dataDir + "/console.log";
+    if (QFileInfo(g_consolePath).size() > 600000) {
+        QFile::remove(g_consolePath + ".old");
+        QFile::rename(g_consolePath, g_consolePath + ".old");
+    }
+    g_consoleFile = new QFile(g_consolePath);
+    if (!g_consoleFile->open(QIODevice::Append)) {
+        delete g_consoleFile;
+        g_consoleFile = 0;
+    }
+    qInstallMsgHandler(fb10MsgHandler);
+    qDebug("=== Facebook10 khoi dong ===");
 
     m_restartTimer->setSingleShot(true);
 
@@ -287,6 +357,8 @@ QString FbCoreController::exportLog()
     body += "--- fbcore_err.txt (tail) ---\n" + tailOf(m_dataDir + "/fbcore_err.txt", 20000) + "\n\n";
     body += "--- fbcore_out.txt (tail) ---\n" + tailOf(m_dataDir + "/fbcore_out.txt", 20000) + "\n\n";
 
+    body += "--- console.log (QML console, loi nap file, thong bao trong app; tail) ---\n" + tailOf(m_dataDir + "/console.log", 60000) + "\n\n";
+
     // Các file log do chính fbcore ghi trong logDir (trừ file export cũ)
     QFileInfoList l = QDir(m_logDir).entryInfoList(QDir::Files | QDir::NoDotAndDotDot, QDir::Name);
     for (int i = 0; i < l.size(); ++i) {
@@ -314,6 +386,11 @@ QString FbCoreController::exportLog()
     if (report.isEmpty())
         report = "Khong ghi duoc log o dau ca (kiem tra quyen access_shared).\n";
     return report + "\n" + body.left(1500);
+}
+
+void FbCoreController::log(const QString &msg)
+{
+    qDebug("[ui] %s", msg.toUtf8().constData());
 }
 
 QString FbCoreController::saveText(const QString &name, const QString &text)
@@ -382,6 +459,12 @@ ApplicationUI::ApplicationUI() :
     QmlDocument *qml = QmlDocument::create("asset:///main.qml").parent(this);
     qml->setContextProperty("fbcore", m_pCore);
     qml->setContextProperty("compatibilityManager", m_pCompat);
+    // ListItemComponent được tạo ngoài ngữ cảnh của tài liệu, nên đăng ký cả ở ngữ cảnh gốc của engine
+    if (qml->documentContext() && qml->documentContext()->engine()) {
+        QDeclarativeContext *rootCtx = qml->documentContext()->engine()->rootContext();
+        rootCtx->setContextProperty("compatibilityManager", m_pCompat);
+        rootCtx->setContextProperty("fbcore", m_pCore);
+    }
 
     AbstractPane *root = qml->createRootObject<AbstractPane>();
     Application::instance()->setScene(root);

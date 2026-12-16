@@ -1,5 +1,5 @@
 1
-1317
+1326
 1080x1920/DisplayDimensions.qml
 1080x1920/images/splash_landscape.png
 1080x1920/images/splash_portrait.png
@@ -31,7 +31,16 @@ constants.js
 ConstantsManager.qml
 ConversionUtility.qml
 Facebook10Diag.qml
+Facebook10EntitySheet.qml
+Facebook10Feed.qml
+Facebook10FeedList.qml
+Facebook10GroupsPage.qml
 Facebook10Login.qml
+Facebook10Notifs.qml
+Facebook10PostDetail.qml
+Facebook10SearchPage.qml
+Facebook10Sidebar.qml
+Facebook10VideoSheet.qml
 fb10api.js
 fbemoji-sub-dict.wsd
 fbemoji.cbtf

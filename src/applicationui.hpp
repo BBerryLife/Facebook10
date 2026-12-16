@@ -7,6 +7,7 @@
 #include <QTimer>
 #include <QDateTime>
 #include <QVariant>
+#include <QUrl>
 
 namespace bb
 {
@@ -57,6 +58,21 @@ public:
     Q_INVOKABLE void setNavigationDownAllowed(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
     Q_INVOKABLE void setNavigationLeftAllowed(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
     Q_INVOKABLE void setNavigationRightAllowed(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
+    Q_INVOKABLE void emitSignalOnMenuKey(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
+    Q_INVOKABLE void emitSignalOnWantsHighlightChanged(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
+    Q_INVOKABLE void resetNavigationDown(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
+    Q_INVOKABLE void resetNavigationUp(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
+    // Đặt imageSource cho ImageView con theo objectName (QML Cascades không có findChild)
+    Q_INVOKABLE bool setChildImage(QObject *root, const QString &objectName, const QString &source)
+    {
+        if (!root)
+            return false;
+        QObject *o = root->findChild<QObject *>(objectName);
+        if (!o)
+            return false;
+        return o->setProperty("imageSource", QUrl(source));
+    }
+    Q_INVOKABLE QVariant getHighlightPrimaryColor(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); return QVariant(); }
 };
 
 /*!
@@ -90,6 +106,8 @@ public:
     Q_INVOKABLE QString readErrorLog() const;
     Q_INVOKABLE QString exportLog();
     Q_INVOKABLE QString saveText(const QString &name, const QString &text);
+    // Ghi một dòng vào console.log (QML gọi: fbcore.log("..."))
+    Q_INVOKABLE void log(const QString &msg);
 
 signals:
     void stateChanged();

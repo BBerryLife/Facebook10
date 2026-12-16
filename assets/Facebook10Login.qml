@@ -11,6 +11,9 @@ Container {
     property bool busy: false
     property bool cookieMode: false
     property string errorMsg: ""
+    onErrorMsgChanged: {
+        if (errorMsg.length > 0) fbcore.log("[login] " + errorMsg);
+    }
     property string pendingUser: ""
     property string pendingPass: ""
 
@@ -93,15 +96,31 @@ Container {
                 horizontalAlignment: HorizontalAlignment.Fill
 
                 Label {
-                    text: "Dán chuỗi cookie của tài khoản (cần có c_user và xs), lấy từ trình duyệt đã đăng nhập facebook.com."
+                    text: "Nhập hai giá trị cookie của tài khoản, lấy từ trình duyệt đã đăng nhập facebook.com (chỉ dán phần giá trị, không cần gõ c_user= hay xs=)."
                     multiline: true
                     textStyle.color: Color.White
                 }
-                TextArea {
-                    id: cookieField
-                    hintText: "c_user=...; xs=...; datr=..."
-                    preferredHeight: 260
+                TextField {
+                    id: cookieUserField
+                    hintText: "c_user"
                     topMargin: 20
+                    inputMode: TextFieldInputMode.Default
+                    input.submitKey: SubmitKey.Next
+                }
+                TextField {
+                    id: cookieXsField
+                    hintText: "xs"
+                    topMargin: 20
+                    inputMode: TextFieldInputMode.Default
+                    input.submitKey: SubmitKey.Next
+                }
+                TextField {
+                    id: cookieDatrField
+                    hintText: "datr (không bắt buộc)"
+                    topMargin: 20
+                    inputMode: TextFieldInputMode.Default
+                    input.submitKey: SubmitKey.Submit
+                    input.onSubmitted: root.submitCookie()
                 }
                 LoginButton {
                     title: "Lưu cookie"
@@ -246,15 +265,41 @@ Container {
         fbcore.saveText("login_trace.txt", trace);
     }
 
+    // Bỏ khoảng trắng, dấu ngoặc kép, dấu ; cuối và tiền tố "tên=" nếu người dùng lỡ dán cả cụm
+    function cleanCookieValue(v, key) {
+        var t = trim(v);
+        t = t.replace(/^["']+|["']+$/g, "");
+        var prefix = key + "=";
+        if (t.toLowerCase().indexOf(prefix) === 0) t = t.substr(prefix.length);
+        t = t.replace(/;.*$/, "");
+        return trim(t);
+    }
+
     function submitCookie() {
-        var raw = trim(cookieField.text);
-        if (raw.length === 0) { errorMsg = "Vui lòng dán chuỗi cookie (có c_user và xs)."; return; }
+        var rawIn = trim(cookieUserField.text);
+        var raw = "";
+        // Nếu người dùng dán nguyên chuỗi cookie vào ô c_user thì dùng luôn
+        if (rawIn.indexOf("xs=") >= 0 && rawIn.indexOf("c_user=") >= 0) {
+            raw = rawIn;
+        } else {
+            var u = cleanCookieValue(cookieUserField.text, "c_user");
+            var x = cleanCookieValue(cookieXsField.text, "xs");
+            var d = cleanCookieValue(cookieDatrField.text, "datr");
+            if (u.length === 0 || x.length === 0) {
+                errorMsg = "Vui lòng nhập đủ c_user và xs.";
+                return;
+            }
+            raw = "c_user=" + u + "; xs=" + x;
+            if (d.length > 0) raw += "; datr=" + d;
+        }
         errorMsg = ""; busy = true;
         Api.post(fbcore.port, "/api/login/cookie", { "raw": raw }, function(r, s, t) {
             busy = false;
             root.cookieTrace("/api/login/cookie", s, r, t);
             if (r && r.ok) {
-                cookieField.text = "";
+                cookieUserField.text = "";
+                cookieXsField.text = "";
+                cookieDatrField.text = "";
                 cookieMode = false;
                 errorMsg = "";
                 loggedIn();
