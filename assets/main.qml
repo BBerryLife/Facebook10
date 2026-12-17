@@ -9,6 +9,9 @@ NavigationPane {
     backButtonsVisible: false
     peekEnabled: false
 
+    // Menu trượt xuống: chỉ gồm Cài đặt và chỉ có khi chưa đăng nhập (trong app đã có nút công cụ & cài đặt)
+    Menu.definition: pane.loggedIn ? null : loginMenu
+
     property bool statusKnown: false
     property bool loggedIn: false
     property string loginFlow: "ios"
@@ -32,30 +35,6 @@ NavigationPane {
     property string myName: ""
     property variant notifPage: null
     property variant noteBox: null
-
-    Menu.definition: MenuDefinition {
-        settingsAction: SettingsActionItem {
-            onTriggered: toolsSheet.open()
-        }
-        actions: [
-            ActionItem {
-                title: "Làm mới trang hiện tại"
-                onTriggered: pane.refreshCurrent()
-            },
-            ActionItem {
-                title: "Xuất log"
-                onTriggered: { toolsSheet.open(); tools.doExport(); }
-            },
-            ActionItem {
-                title: "Lưu mẫu API"
-                onTriggered: { toolsSheet.open(); tools.saveSamples(); }
-            },
-            ActionItem {
-                title: "Khởi động lại fbcore"
-                onTriggered: fbcore.restart()
-            }
-        ]
-    }
 
     onLoggedInChanged: {
         if (loggedIn) startSession();
@@ -202,6 +181,7 @@ NavigationPane {
         if (!noteBox) return;
         noteBox.text = text;
         fbcore.log("[note] " + text);
+        if (!shell) return;
         if (bubbleKey != "note") {
             shell.setBubbleContainer(noteBox);
             bubbleKey = "note";
@@ -213,7 +193,67 @@ NavigationPane {
     }
 
     function handleMessagesButton() {
-        if (shell && shell.active) showNote("Tin nhắn chưa được hỗ trợ trong bản này.");
+        if (shell && shell.active) openMessX();
+    }
+
+    // ---------- Tin nhắn: chuyển sang ứng dụng MessengerX (cài riêng) ----------
+    property variant messxOpener: null
+
+    function launchMessX() {
+        var msg = "Đang mở MessengerX...";
+        if (!pane.messxOpener) {
+            var qmlStr = 'import bb.cascades 1.4\n' +
+                'Invocation {\n' +
+                '    property bool want: true\n' +
+                '    query: InvokeQuery {\n' +
+                '        invokeTargetId: "com.vinhpassport.messengerxlite.chat"\n' +
+                '        invokeActionId: "bb.action.OPEN"\n' +
+                '        uri: "messengerxlite://open"\n' +
+                '    }\n' +
+                '    function fire() { trigger("bb.action.OPEN") }\n' +
+                '    onArmed: { if (want) { want = false; trigger("bb.action.OPEN") } }\n' +
+                '}';
+            try {
+                var inv = Qt.createQmlObject(qmlStr, pane, "dynMessXOpener");
+                if (inv) {
+                    pane.messxOpener = inv;
+                    showNote(msg);
+                    return;
+                }
+            } catch (e0) {
+                fbcore.log("[messx] " + e0);
+            }
+        } else {
+            try {
+                pane.messxOpener.fire();
+                showNote(msg);
+                return;
+            } catch (e1) {
+                fbcore.log("[messx] " + e1);
+            }
+        }
+        var ok = false;
+        try { ok = Qt.openUrlExternally("messengerxlite://open"); } catch (e2) { ok = false; }
+        if (ok) showNote(msg);
+        else showNote("Chưa mở được MessengerX. Hãy cài MessengerX (gói riêng) trên máy.");
+    }
+
+    function openMessX() {
+        // Báo lõi xoá yêu cầu mở chat cũ, rồi mở thẳng danh sách chat của MessengerX
+        Api.post(fbcore.port, "/api/messx/clear-chat", {}, function(r, s) { pane.launchMessX(); });
+    }
+
+    // Mở cuộc chat với một người (dùng khi có nút nhắn tin trên trang cá nhân)
+    function openMessXChat(fbId, profileUrl, displayName) {
+        var payload = { "fb_id": fbId ? ("" + fbId) : "", "url": profileUrl ? ("" + profileUrl) : "",
+                        "name": displayName ? ("" + displayName) : "" };
+        Api.post(fbcore.port, "/api/messx/prepare-chat", payload, function(r, s) {
+            if (!r || !r.ok) {
+                showNote((r && r.error) ? r.error : "Chưa chuyển được yêu cầu nhắn tin sang MessengerX.");
+                return;
+            }
+            pane.launchMessX();
+        });
     }
 
     // ---------- Các trang nội dung ----------
@@ -386,6 +426,7 @@ NavigationPane {
 
         Container {
             layout: DockLayout {}
+            background: Color.create("#3b5998")
 
             Facebook10Login {
                 id: login
@@ -416,17 +457,16 @@ NavigationPane {
                 }
             }
 
-            Label {
-                visible: !pane.statusKnown
-                text: "Đang khởi động lõi fbcore... (" + fbcore.state + ")"
-                horizontalAlignment: HorizontalAlignment.Center
-                verticalAlignment: VerticalAlignment.Center
-                multiline: true
-            }
         }
     }
 
     attachedObjects: [
+        MenuDefinition {
+            id: loginMenu
+            settingsAction: SettingsActionItem {
+                onTriggered: toolsSheet.open()
+            }
+        },
         ComponentDefinition { id: navDef; source: "asset:///qml/FBNavigationPage.qml" },
         ComponentDefinition { id: sidebarDef; source: "asset:///Facebook10Sidebar.qml" },
         ComponentDefinition { id: notifDef; source: "asset:///Facebook10Notifs.qml" },

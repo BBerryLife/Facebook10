@@ -232,7 +232,7 @@ Container {
             }
 
             Label {
-                text: "Vuốt từ cạnh trên màn hình xuống để mở menu (xuất log, cài đặt)."
+                text: "Vuốt từ cạnh trên màn hình xuống để mở Cài đặt."
                 multiline: true
                 textStyle.color: Color.create("#c8d4ee")
                 textStyle.fontSize: FontSize.XSmall
@@ -251,8 +251,21 @@ Container {
         fbcore.saveText("login_trace.txt", trace);
     }
 
+    // Đăng nhập (kể cả 2FA) đi qua fblogin nếu có trong gói; không thì dùng lõi fbcore như cũ.
+    property bool useHelper: fbcore.loginHelper
+
+    function loginPortNow() { return root.useHelper ? fbcore.loginPort : fbcore.port; }
+
     function api(path, body) {
-        Api.post(fbcore.port, path, body, function(r, s, t) {
+        var port = root.loginPortNow();
+        Api.post(port, path, body, function(r, s, t) {
+            if (s === 0 && port !== fbcore.port) {
+                // fblogin không chạy: quay về đăng nhập của lõi fbcore
+                root.useHelper = false;
+                fbcore.log("[login] fblogin không phản hồi, dùng đăng nhập của fbcore");
+                root.api(path, body);
+                return;
+            }
             root.traceResp(path, s, r, t);
             root.applyStep(r);
         });
@@ -353,7 +366,7 @@ Container {
             root.api("/api/login/start", { "flow": flow });
         };
         if (doReset) {
-            Api.post(fbcore.port, "/api/login/reset", {}, function() { go(); });
+            Api.post(root.loginPortNow(), "/api/login/reset", {}, function() { go(); });
         } else {
             go();
         }
@@ -368,7 +381,9 @@ Container {
         if (!r.ok) {
             var msg = r.error ? String(r.error) : "Đăng nhập không thành công.";
             // Luồng iOS của lõi chưa hỗ trợ một số bước (vd. mã SMS): tự thử lại bằng luồng Android một lần.
-            if (currentFlow === "ios" && !autoRetried && savedUser.length > 0
+            // Không thử lại ở bước nhập mã: lõi sẽ gửi thêm một tin nhắn mã mà vẫn lỗi như cũ.
+            var onCodeStep = (stepType === "user_input" && /code|sms|2fa/i.test(stepFieldId));
+            if (currentFlow === "ios" && !autoRetried && !onCodeStep && savedUser.length > 0
                     && /unimplemented|bk\.|bloks|not supported/i.test(msg)) {
                 autoRetried = true;
                 currentFlow = "android";
@@ -381,7 +396,7 @@ Container {
             clearStep();
             errorMsg = msg;
             if (/unimplemented|bk\.|bloks/i.test(msg))
-                errorMsg = msg + "\n\nLõi fbcore chưa hỗ trợ bước xác thực này. Hãy thử phương thức khác (vd. Backup code) hoặc dùng \"Đăng nhập bằng cookie\".";
+                errorMsg = msg + "\n\nLõi fbcore chưa hỗ trợ bước xác thực này. Hãy dùng \"Đăng nhập bằng cookie\".";
             return;
         }
         if (r.done) {
@@ -418,13 +433,13 @@ Container {
         // Bước bổ sung
         busy = false;
         stepType = r.type ? r.type : "user_input";
-        stepInstr = r.instructions ? r.instructions : (r.title ? r.title : "");
+        stepInstr = r.instructions ? r.instructions : (r.title ? r.title : "Vui lòng hoàn tất bước xác thực bên dưới.");
         stepCanCancel = !!r.can_cancel;
         opt0 = ""; opt1 = ""; opt2 = ""; opt3 = "";
         if (fields.length > 0) {
             var f0 = fields[0];
-            stepFieldId = f0.id ? f0.id : "";
-            stepFieldLabel = f0.name ? f0.name : (f0.label ? f0.label : "");
+            stepFieldId = f0.id ? f0.id : "code";
+            stepFieldLabel = f0.name ? f0.name : (f0.label ? f0.label : "Mã xác thực");
             stepSecret = ((f0.type || "") + "").toLowerCase().indexOf("pass") !== -1;
             if (f0.options && f0.options.length > 0) {
                 opt0 = f0.options[0];

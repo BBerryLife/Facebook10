@@ -130,16 +130,19 @@ namespace
 FbCoreController::FbCoreController(QObject *parent) :
         QObject(parent),
         m_process(new QProcess(this)),
+        m_loginProc(new QProcess(this)),
         m_restartTimer(new QTimer(this)),
         m_tickTimer(new QTimer(this)),
         m_state("stopped"),
         m_port(47835),
+        m_loginPort(47836),
         m_failures(0),
         m_stopping(false)
 {
     // Thư mục làm việc của app BB10 là sandbox: app/, data/, shared/, tmp/
     m_root = QDir::currentPath();
     m_corePath = m_root + "/app/native/fbcore";
+    m_loginPath = m_root + "/app/native/fblogin";
     m_dataDir = m_root + "/data/fbcore";
     // Chọn thư mục log ghi được đầu tiên; nếu không có thì dùng thư mục data.
     m_logDir = m_dataDir + "/logs";
@@ -244,6 +247,45 @@ void FbCoreController::start()
     setState("starting");
     m_startedAt = QDateTime::currentDateTime();
     m_process->start(m_corePath, args);
+
+    startLoginHelper();
+}
+
+bool FbCoreController::loginHelper() const
+{
+    return QFile::exists(m_loginPath);
+}
+
+void FbCoreController::startLoginHelper()
+{
+    if (!QFile::exists(m_loginPath) || m_loginProc->state() != QProcess::NotRunning)
+        return;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.insert("LD_LIBRARY_PATH",
+               m_root + "/app/native/lib:" + m_root + "/app/native:"
+               "/usr/lib/qt4/lib:/base/usr/lib:/base/lib:/base/lib/dll:/proc/boot");
+    // fbcore ghi cacert.pem vào thư mục dữ liệu khi khởi động; fblogin dùng chung file này.
+    env.insert("SSL_CERT_FILE", m_dataDir + "/cacert.pem");
+    m_loginProc->setProcessEnvironment(env);
+    m_loginProc->setWorkingDirectory(m_dataDir);
+    m_loginProc->setStandardOutputFile(m_dataDir + "/fblogin_out.txt");
+    m_loginProc->setStandardErrorFile(m_dataDir + "/fblogin_err.txt");
+    QStringList args;
+    args << "--data" << m_dataDir
+         << "--port" << QString::number(m_loginPort)
+         << "--fbport" << QString::number(m_port);
+    m_loginProc->start(m_loginPath, args);
+}
+
+void FbCoreController::stopLoginHelper()
+{
+    if (m_loginProc->state() != QProcess::NotRunning) {
+        m_loginProc->terminate();
+        if (!m_loginProc->waitForFinished(1000)) {
+            m_loginProc->kill();
+            m_loginProc->waitForFinished(500);
+        }
+    }
 }
 
 void FbCoreController::stop()
@@ -258,6 +300,7 @@ void FbCoreController::stop()
             m_process->waitForFinished(500);
         }
     }
+    stopLoginHelper();
     QFile::remove(m_dataDir + "/fbcore.pid");
     setState("stopped");
 }
@@ -356,6 +399,13 @@ QString FbCoreController::exportLog()
 
     body += "--- fbcore_err.txt (tail) ---\n" + tailOf(m_dataDir + "/fbcore_err.txt", 20000) + "\n\n";
     body += "--- fbcore_out.txt (tail) ---\n" + tailOf(m_dataDir + "/fbcore_out.txt", 20000) + "\n\n";
+
+    if (QFile::exists(m_loginPath)) {
+        body += "--- fblogin_err.txt (tail) ---\n" + tailOf(m_dataDir + "/fblogin_err.txt", 8000) + "\n\n";
+        body += "--- fblogin.log (tail) ---\n" + tailOf(m_dataDir + "/fblogin.log", 20000) + "\n\n";
+    } else {
+        body += "fblogin: khong co trong goi (dung luong dang nhap cua fbcore)\n\n";
+    }
 
     body += "--- console.log (QML console, loi nap file, thong bao trong app; tail) ---\n" + tailOf(m_dataDir + "/console.log", 60000) + "\n\n";
 

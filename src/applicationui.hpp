@@ -86,6 +86,8 @@ class FbCoreController : public QObject
     Q_PROPERTY(QString lastError READ lastError NOTIFY stateChanged)
     Q_PROPERTY(QString translatorInfo READ translatorInfo NOTIFY stateChanged)
     Q_PROPERTY(int port READ port CONSTANT)
+    Q_PROPERTY(int loginPort READ loginPort CONSTANT)
+    Q_PROPERTY(bool loginHelper READ loginHelper CONSTANT)
     Q_PROPERTY(QString dataDir READ dataDir CONSTANT)
     Q_PROPERTY(QString logDir READ logDir CONSTANT)
 public:
@@ -97,6 +99,9 @@ public:
     QString translatorInfo() const { return m_translatorInfo; }
     void setTranslatorInfo(const QString &info) { m_translatorInfo = info; emit stateChanged(); }
     int port() const { return m_port; }
+    // fblogin: trình đăng nhập phụ (xử lý 2FA); chỉ dùng nếu file fblogin có trong gói.
+    int loginPort() const { return m_loginPort; }
+    bool loginHelper() const;
     QString dataDir() const { return m_dataDir; }
     QString logDir() const { return m_logDir; }
 
@@ -123,19 +128,24 @@ private:
     void setState(const QString &state, const QString &error = QString());
     void scheduleRestart();
     void killStale();
+    void startLoginHelper();
+    void stopLoginHelper();
 
     QProcess *m_process;
+    QProcess *m_loginProc;
     QTimer *m_restartTimer;
     QTimer *m_tickTimer;
     QString m_state;
     QString m_lastError;
     QString m_translatorInfo;
     QString m_corePath;
+    QString m_loginPath;
     QString m_dataDir;
     QString m_logDir;
     QString m_root;
     QDateTime m_startedAt;
     int m_port;
+    int m_loginPort;
     int m_failures;
     bool m_stopping;
 };

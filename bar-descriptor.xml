@@ -120,6 +120,9 @@
 
     <!-- Loi fbcore (Go) cua FacebookX, phai la Qnx/Elf de co quyen thuc thi -->
     <asset path="core/fbcore" type="Qnx/Elf">fbcore</asset>
+    <!-- fblogin (Go, build từ tools/fblogin): đăng nhập + 2FA. Chạy tools/fblogin/build.sh để tạo core/fblogin,
+         rồi bỏ dấu chú thích ở dòng dưới. Thiếu file này app vẫn chạy, dùng đăng nhập của fbcore. -->
+    <asset path="core/fblogin" type="Qnx/Elf">fblogin</asset>
     <asset path="assets">assets</asset>
 
     <!-- Locale support -->
