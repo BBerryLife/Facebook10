@@ -37,7 +37,7 @@ NavigationPane {
     property variant noteBox: null
 
     onLoggedInChanged: {
-        if (loggedIn) startSession();
+        if (loggedIn) { Api.markLogin(); startSession(); }
         else endSession();
     }
 
@@ -66,6 +66,8 @@ NavigationPane {
         if (fbcore.state == "running") {
             // hỏi trạng thái mỗi ~6 giây khi đã đăng nhập (mỗi 2 giây khi chưa hoặc đang mở công cụ)
             if (!pane.loggedIn || pane.toolsOpen || tickN % 3 === 0) pane.refresh();
+            // Messenger chỉ chạy sau khi bảng tin đầu tiên đã hiện, để không tranh mạng
+            if (pane.loggedIn && pane.shell && Api.firstFeedDone()) pane.ensureMessages();
             if (pane.toolsOpen) tools.probe();
         }
     }
@@ -93,6 +95,7 @@ NavigationPane {
         if (notifPage) notifPage.reset();
         fallbackFeed.reset();
         bubbleKey = "";
+        if (msgSheet) msgSheet.signOut();
     }
 
     function openShell() {
@@ -103,21 +106,21 @@ NavigationPane {
         }
         var p = navDef.createObject();
         if (!p) {
-            shellError = navDef.hasErrors() ? navDef.errorMessage() : "Không tạo được khung điều hướng gốc.";
+            shellError = navDef.hasErrors() ? navDef.errorMessage() : "Could not create the navigation frame.";
             console.log("FBNavigationPage: " + shellError);
             fbcore.log("[shell] " + shellError);
             return false;
         }
         var sb = sidebarDef.createObject();
         if (!sb) {
-            shellError = sidebarDef.hasErrors() ? sidebarDef.errorMessage() : "Không tạo được thanh bên.";
+            shellError = sidebarDef.hasErrors() ? sidebarDef.errorMessage() : "Could not create the sidebar.";
             console.log("Sidebar: " + shellError);
             fbcore.log("[shell] " + shellError);
             return false;
         }
         var h = hostDef.createObject();
         if (!h) {
-            shellError = hostDef.hasErrors() ? hostDef.errorMessage() : "Không tạo được vùng nội dung.";
+            shellError = hostDef.hasErrors() ? hostDef.errorMessage() : "Could not create the content area.";
             fbcore.log("[shell] " + shellError);
             return false;
         }
@@ -134,6 +137,8 @@ NavigationPane {
         p.friendRequestButtonClicked.connect(pane.handleFriendsButton);
         p.messagesButtonClicked.connect(pane.handleMessagesButton);
         p.backKeyClicked.connect(pane.handleBack);
+        p.composeMessageButtonClicked.connect(pane.handleCompose);
+        compatibilityManager.hideHighlight(p);
         pane.push(p);
         shellPushed = true;
         selectPage("home");
@@ -166,7 +171,8 @@ NavigationPane {
     function handleNotifsButton() {
         if (!shell || !shell.active) { return; }
         var n = ensureNotifPage();
-        if (!n) { showNote("Không mở được danh sách thông báo."); return; }
+        if (!n) { showNote("Could not open notifications."); return; }
+        shell.hideComposeMessageButton();
         if (bubbleKey != "notifs") {
             shell.setBubbleContainer(n);
             bubbleKey = "notifs";
@@ -189,71 +195,47 @@ NavigationPane {
     }
 
     function handleFriendsButton() {
-        if (shell && shell.active) showNote("Lời mời kết bạn chưa được hỗ trợ trong bản này.");
+        if (shell && shell.active) shell.hideComposeMessageButton();
+        if (shell && shell.active) showNote("Friend requests are not supported in this version yet.");
     }
 
     function handleMessagesButton() {
-        if (shell && shell.active) openMessX();
-    }
-
-    // ---------- Tin nhắn: chuyển sang ứng dụng MessengerX (cài riêng) ----------
-    property variant messxOpener: null
-
-    function launchMessX() {
-        var msg = "Đang mở MessengerX...";
-        if (!pane.messxOpener) {
-            var qmlStr = 'import bb.cascades 1.4\n' +
-                'Invocation {\n' +
-                '    property bool want: true\n' +
-                '    query: InvokeQuery {\n' +
-                '        invokeTargetId: "com.vinhpassport.messengerxlite.chat"\n' +
-                '        invokeActionId: "bb.action.OPEN"\n' +
-                '        uri: "messengerxlite://open"\n' +
-                '    }\n' +
-                '    function fire() { trigger("bb.action.OPEN") }\n' +
-                '    onArmed: { if (want) { want = false; trigger("bb.action.OPEN") } }\n' +
-                '}';
-            try {
-                var inv = Qt.createQmlObject(qmlStr, pane, "dynMessXOpener");
-                if (inv) {
-                    pane.messxOpener = inv;
-                    showNote(msg);
-                    return;
-                }
-            } catch (e0) {
-                fbcore.log("[messx] " + e0);
-            }
-        } else {
-            try {
-                pane.messxOpener.fire();
-                showNote(msg);
-                return;
-            } catch (e1) {
-                fbcore.log("[messx] " + e1);
-            }
+        if (!shell || !shell.active) { return; }
+        var sheet = ensureMessages();
+        var v = sheet ? sheet.bubbleView() : null;
+        if (!v) { showNote("Could not open Messages."); return; }
+        if (bubbleKey != "messages") {
+            shell.setBubbleContainer(v);
+            bubbleKey = "messages";
         }
-        var ok = false;
-        try { ok = Qt.openUrlExternally("messengerxlite://open"); } catch (e2) { ok = false; }
-        if (ok) showNote(msg);
-        else showNote("Chưa mở được MessengerX. Hãy cài MessengerX (gói riêng) trên máy.");
+        shell.showComposeMessageButton();
+        sheet.showThreads();
     }
 
-    function openMessX() {
-        // Báo lõi xoá yêu cầu mở chat cũ, rồi mở thẳng danh sách chat của MessengerX
-        Api.post(fbcore.port, "/api/messx/clear-chat", {}, function(r, s) { pane.launchMessX(); });
-    }
+    // ---------- Tin nhắn ngay trong app ----------
+    property variant msgSheet: null
 
-    // Mở cuộc chat với một người (dùng khi có nút nhắn tin trên trang cá nhân)
-    function openMessXChat(fbId, profileUrl, displayName) {
-        var payload = { "fb_id": fbId ? ("" + fbId) : "", "url": profileUrl ? ("" + profileUrl) : "",
-                        "name": displayName ? ("" + displayName) : "" };
-        Api.post(fbcore.port, "/api/messx/prepare-chat", payload, function(r, s) {
-            if (!r || !r.ok) {
-                showNote((r && r.error) ? r.error : "Chưa chuyển được yêu cầu nhắn tin sang MessengerX.");
-                return;
+    function ensureMessages() {
+        if (!msgSheet) {
+            msgSheet = msgDef.createObject();
+            if (!msgSheet) {
+                fbcore.log("[msg] " + (msgDef.hasErrors() ? msgDef.errorMessage() : "createObject null"));
+                return null;
             }
-            pane.launchMessX();
-        });
+            msgSheet.unread.connect(pane.setMessageBadge);
+        }
+        msgSheet.start();
+        return msgSheet;
+    }
+    function setMessageBadge(count) {
+        if (shell) shell.setBadgeMessagesCount(count);
+    }
+    function handleCompose() {
+        if (bubbleKey == "messages" && msgSheet) msgSheet.showContacts();
+    }
+    function openChat(threadId, name) {
+        var sheet = ensureMessages();
+        if (sheet) sheet.openThread("" + threadId, "" + name, "");
     }
 
     // ---------- Các trang nội dung ----------
@@ -400,9 +382,9 @@ NavigationPane {
                 openPost(r.post);
                 return;
             }
-            var why = (r && r.error) ? r.error : "Chưa mở thẳng được bài viết của thông báo này.";
+            var why = (r && r.error) ? r.error : "This notification’s post cannot be opened directly yet.";
             fbcore.log("[notif] " + why);
-            openPost({ "author": "Thông báo", "text": n.text ? n.text : "", "full_text": n.text ? n.text : "",
+            openPost({ "author": "Notifications", "text": n.text ? n.text : "", "full_text": n.text ? n.text : "",
                        "permalink": target, "time_unix": n.timeUnix ? n.timeUnix : 0, "images": [], "images_local": [] });
         });
     }
@@ -443,7 +425,7 @@ NavigationPane {
                 verticalAlignment: VerticalAlignment.Fill
                 Label {
                     visible: pane.shellError.length > 0
-                    text: "Khung giao diện gốc không nạp được, đang dùng trang đơn giản. Chi tiết: " + pane.shellError
+                    text: "The original interface failed to load; using a simple page. Details: " + pane.shellError
                     multiline: true
                     textStyle.color: Color.create("#C92A2A")
                 }
@@ -469,6 +451,7 @@ NavigationPane {
         },
         ComponentDefinition { id: navDef; source: "asset:///qml/FBNavigationPage.qml" },
         ComponentDefinition { id: sidebarDef; source: "asset:///Facebook10Sidebar.qml" },
+        ComponentDefinition { id: msgDef; source: "asset:///Facebook10Messages.qml" },
         ComponentDefinition { id: notifDef; source: "asset:///Facebook10Notifs.qml" },
         ComponentDefinition { id: feedDef; source: "asset:///Facebook10Feed.qml" },
         ComponentDefinition { id: searchDef; source: "asset:///Facebook10SearchPage.qml" },
@@ -507,9 +490,9 @@ NavigationPane {
             onClosed: pane.toolsOpen = false
             Page {
                 titleBar: TitleBar {
-                    title: "Công cụ & cài đặt"
+                    title: "Tools & settings"
                     dismissAction: ActionItem {
-                        title: "Đóng"
+                        title: "Close"
                         onTriggered: toolsSheet.close()
                     }
                 }

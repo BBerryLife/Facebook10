@@ -32,7 +32,7 @@ Sheet {
                 prepare("" + r.video_key);
             } else {
                 busy = false;
-                note = (r && r.error) ? r.error : "Chưa lấy được link phát trực tiếp của video này.";
+                note = (r && r.error) ? r.error : "No direct stream link for this video yet.";
                 fbcore.log("[video] hydrate: " + note);
             }
         });
@@ -42,13 +42,13 @@ Sheet {
         Api.post(fbcore.port, "/api/video/prepare", { "id": key, "quality": "sd", "fast_stream": false }, function(r, s) {
             busy = false;
             if (!r || !r.ok) {
-                note = (r && r.error) ? r.error : ("Chưa mở được video (HTTP " + s + ").");
+                note = (r && r.error) ? r.error : ("Could not open the video (HTTP " + s + ").");
                 fbcore.log("[video] prepare: " + note);
                 return;
             }
             var pUrl = (r.player_url && ("" + r.player_url).length > 0) ? ("" + r.player_url) : "";
             if (pUrl.length === 0) {
-                note = "Lõi không trả về trình phát cho video này.";
+                note = "The core returned no player for this video.";
                 fbcore.log("[video] " + note);
                 return;
             }
@@ -68,7 +68,7 @@ Sheet {
         titleBar: TitleBar {
             title: sheet.title
             dismissAction: ActionItem {
-                title: "Đóng"
+                title: "Close"
                 onTriggered: sheet.close()
             }
         }

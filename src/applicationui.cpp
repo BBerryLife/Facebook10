@@ -1,3 +1,7 @@
+#include <QRegExp>
+#include <QNetworkRequest>
+#include <QNetworkCookie>
+#include <QTimer>
 #include "applicationui.hpp"
 
 #include <bb/cascades/Application>
@@ -131,6 +135,9 @@ FbCoreController::FbCoreController(QObject *parent) :
         QObject(parent),
         m_process(new QProcess(this)),
         m_loginProc(new QProcess(this)),
+        m_msgProc(new QProcess(this)),
+        m_net(0),
+        m_datrHops(0),
         m_restartTimer(new QTimer(this)),
         m_tickTimer(new QTimer(this)),
         m_state("stopped"),
@@ -288,6 +295,165 @@ void FbCoreController::stopLoginHelper()
     }
 }
 
+void FbCoreController::fetchDatr()
+{
+    if (!m_net)
+        m_net = new QNetworkAccessManager(this);
+    m_datrHops = 0;
+    requestDatr(QUrl("https://www.facebook.com/"));
+}
+
+void FbCoreController::requestDatr(const QUrl &url)
+{
+    QNetworkRequest req(url);
+    req.setRawHeader("User-Agent", "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36");
+    req.setRawHeader("Accept-Language", "en-US,en;q=0.9");
+    QNetworkReply *reply = m_net->get(req);
+    connect(reply, SIGNAL(finished()), this, SLOT(onDatrReply()));
+    QTimer::singleShot(12000, reply, SLOT(abort()));
+}
+
+void FbCoreController::onDatrReply()
+{
+    QNetworkReply *reply = qobject_cast<QNetworkReply *>(sender());
+    if (!reply)
+        return;
+    reply->deleteLater();
+    QString datr;
+    const QVariant cookies = reply->header(QNetworkRequest::SetCookieHeader);
+    const QList<QNetworkCookie> list = cookies.value<QList<QNetworkCookie> >();
+    for (int i = 0; i < list.size(); ++i) {
+        if (list.at(i).name() == "datr")
+            datr = QString::fromLatin1(list.at(i).value());
+    }
+    if (datr.isEmpty() && reply->error() == QNetworkReply::NoError) {
+        const QVariant redirect = reply->attribute(QNetworkRequest::RedirectionTargetAttribute);
+        if (redirect.isValid() && m_datrHops < 2) {
+            ++m_datrHops;
+            requestDatr(reply->url().resolved(redirect.toUrl()));
+            return;
+        }
+        QRegExp re("\\\"_js_datr\\\",\\\"([^\\\"]+)\\\"");
+        if (re.indexIn(QString::fromUtf8(reply->readAll())) >= 0)
+            datr = re.cap(1);
+    }
+    log(QString("[datr] %1 (network error %2)").arg(datr.isEmpty() ? "not found" : "obtained").arg(int(reply->error())));
+    if (!datr.isEmpty()) {
+        QFile out(m_dataDir + "/datr.txt");
+        if (out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            out.write(datr.toLatin1());
+            out.close();
+        }
+    }
+    emit datrReady(datr);
+}
+
+// Chẩn đoán ảnh: tồn tại, kích thước và định dạng thật của file
+QString FbCoreController::fileInfo(const QString &path) const
+{
+    QString p = path;
+    if (p.startsWith("file://"))
+        p = p.mid(7);
+    QFile f(p);
+    if (!f.open(QIODevice::ReadOnly))
+        return "cannot open";
+    const QByteArray head = f.read(12);
+    QString type = "unknown:" + QString::fromLatin1(head.toHex());
+    if (head.startsWith("\xff\xd8"))
+        type = "jpeg";
+    else if (head.startsWith("\x89PNG"))
+        type = "png";
+    else if (head.startsWith("RIFF"))
+        type = "webp";
+    else if (head.startsWith("GIF8"))
+        type = "gif";
+    return type + " " + QString::number(f.size()) + " bytes";
+}
+
+void FbCoreController::msgStart()
+{
+    if (m_msgProc->state() != QProcess::NotRunning)
+        return;
+    const QString exe = m_root + "/app/native/messenger-daemon";
+    const QString dir = m_root + "/data/messenger";
+    if (!QFile::exists(exe)) {
+        log("[msg] thieu " + exe);
+        return;
+    }
+    QDir().mkpath(dir);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    // cacert.pem do fbcore ghi ra khi khởi động
+    env.insert("SSL_CERT_FILE", m_dataDir + "/cacert.pem");
+    m_msgProc->setProcessEnvironment(env);
+    m_msgProc->setWorkingDirectory(dir);
+    m_msgProc->setStandardOutputFile(m_dataDir + "/messenger_out.txt");
+    m_msgProc->setStandardErrorFile(m_dataDir + "/messenger_err.txt");
+    QStringList args;
+    args << "-addr" << "127.0.0.1:47837" << "-data" << dir;
+    m_msgProc->start(exe, args);
+    log("[msg] khoi dong daemon");
+}
+
+void FbCoreController::msgStop()
+{
+    if (m_msgProc->state() == QProcess::NotRunning)
+        return;
+    m_msgProc->terminate();
+    if (!m_msgProc->waitForFinished(1500)) {
+        m_msgProc->kill();
+        m_msgProc->waitForFinished(500);
+    }
+}
+
+QString FbCoreController::msgToken() const
+{
+    QFile f(m_root + "/data/messenger/api.token");
+    if (!f.open(QIODevice::ReadOnly))
+        return QString();
+    return QString::fromLatin1(f.readAll()).trimmed();
+}
+
+// Đọc cookie từ file phiên của fbcore để đăng nhập Messenger mà không phải nhập lại.
+// Không ghi giá trị cookie ra log.
+QVariantMap FbCoreController::msgCookies() const
+{
+    QVariantMap out;
+    {
+        QFile d(m_dataDir + "/datr.txt");
+        if (d.open(QIODevice::ReadOnly)) {
+            const QString v = QString::fromLatin1(d.readAll()).trimmed();
+            if (!v.isEmpty())
+                out.insert("datr", v);
+        }
+    }
+    QFileInfoList files = QDir(m_dataDir).entryInfoList(QStringList("*session*.json"), QDir::Files, QDir::Time);
+    QStringList keys;
+    keys << "c_user" << "xs" << "datr";
+    for (int i = 0; i < files.size(); ++i) {
+        QFile f(files.at(i).absoluteFilePath());
+        if (!f.open(QIODevice::ReadOnly))
+            continue;
+        const QString text = QString::fromUtf8(f.readAll());
+        for (int k = 0; k < keys.size(); ++k) {
+            const QString key = keys.at(k);
+            if (out.contains(key))
+                continue;
+            QStringList patterns;
+            patterns << "\"" + key + "\"\\s*:\\s*\"([^\"]+)\""
+                     << "\"[Nn]ame\"\\s*:\\s*\"" + key + "\"\\s*,\\s*\"[Vv]alue\"\\s*:\\s*\"([^\"]+)\""
+                     << "\\b" + key + "=([^;\"\\s\\\\]+)";
+            for (int p = 0; p < patterns.size(); ++p) {
+                QRegExp re(patterns.at(p));
+                if (re.indexIn(text) >= 0) {
+                    out.insert(key, re.cap(1));
+                    break;
+                }
+            }
+        }
+    }
+    return out;
+}
+
 void FbCoreController::stop()
 {
     m_stopping = true;
@@ -301,6 +467,7 @@ void FbCoreController::stop()
         }
     }
     stopLoginHelper();
+    msgStop();
     QFile::remove(m_dataDir + "/fbcore.pid");
     setState("stopped");
 }
@@ -399,6 +566,8 @@ QString FbCoreController::exportLog()
 
     body += "--- fbcore_err.txt (tail) ---\n" + tailOf(m_dataDir + "/fbcore_err.txt", 20000) + "\n\n";
     body += "--- fbcore_out.txt (tail) ---\n" + tailOf(m_dataDir + "/fbcore_out.txt", 20000) + "\n\n";
+
+    body += "--- messenger_err.txt (tail) ---\n" + tailOf(m_dataDir + "/messenger_err.txt", 30000) + "\n\n";
 
     if (QFile::exists(m_loginPath)) {
         body += "--- fblogin_err.txt (tail) ---\n" + tailOf(m_dataDir + "/fblogin_err.txt", 8000) + "\n\n";
@@ -501,6 +670,8 @@ ApplicationUI::ApplicationUI() :
     // Đăng ký các kiểu C++ của module com.facebook.bb10 mà QML gốc import.
     qmlRegisterType<QTimer>("com.facebook.bb10", 1, 0, "QTimer");
     qmlRegisterType<ConstantsHolderWrapper>("com.facebook.bb10", 1, 0, "ConstantsHolderWrapper");
+    qmlRegisterType<KeyboardBpsEventHandler>("com.facebook.bb10", 1, 0, "KeyboardBpsEventHandler");
+    qmlRegisterType<ThumbnailGenerator>("com.facebook.bb10", 1, 0, "ThumbnailGenerator");
     qmlRegisterType<A11yLoader>("com.facebook.bb10", 1, 0, "A11yLoader");
 
     m_pCompat = new CompatibilityManager(this);

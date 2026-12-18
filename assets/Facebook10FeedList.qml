@@ -5,9 +5,12 @@ import "qml/feed"
 // Danh sách News Feed: dùng RefreshableListView (kéo để làm mới) và StoryContainer/PhotoStory gốc.
 RefreshableListView {
     id: list
+    onCreationCompleted: compatibilityManager.hideHighlight(list)
 
     signal likeRequested(string postId)
     signal moreRequested()
+    signal scrollingStateChanged(bool active)
+    signal nearEnd(int index)
     signal storyOpened(string postId)
     signal authorOpened(string postId)
     signal mediaOpened(string postId)
@@ -15,6 +18,12 @@ RefreshableListView {
 
     attachedObjects: [
         ListScrollStateHandler {
+            onScrollingChanged: {
+                list.scrollingStateChanged(scrolling);
+            }
+            onFirstVisibleItemChanged: {
+                if (firstVisibleItem.length > 0) list.nearEnd(firstVisibleItem[0]);
+            }
             onAtEndChanged: {
                 if (atEnd) list.moreRequested();
             }
@@ -25,6 +34,15 @@ RefreshableListView {
         ListItemComponent {
             StoryContainer {
                 id: sc
+                property string av: ListItemData.avatarUri
+                property string photo: ListItemData.imageUri
+                onAvChanged: compatibilityManager.setChildImage(sc, "storyAuthorImageContainer", av)
+                onPhotoChanged: compatibilityManager.setChildImage(sc, "photoImageView", photo)
+                onCreationCompleted: {
+                    compatibilityManager.setChildImage(sc, "storyAuthorImageContainer", av);
+                    compatibilityManager.setChildImage(sc, "photoImageView", photo);
+                    compatibilityManager.hideHighlight(sc);
+                }
                 story: ListItemData.authorLine
                 time: ListItemData.timeLabel
                 authorImageSource: ListItemData.avatarUri
@@ -67,6 +85,15 @@ RefreshableListView {
             type: "item"
             StoryContainer {
                 id: sc
+                property string av: ListItemData.avatarUri
+                property string photo: ListItemData.imageUri
+                onAvChanged: compatibilityManager.setChildImage(sc, "storyAuthorImageContainer", av)
+                onPhotoChanged: compatibilityManager.setChildImage(sc, "photoImageView", photo)
+                onCreationCompleted: {
+                    compatibilityManager.setChildImage(sc, "storyAuthorImageContainer", av);
+                    compatibilityManager.setChildImage(sc, "photoImageView", photo);
+                    compatibilityManager.hideHighlight(sc);
+                }
                 story: ListItemData.authorLine
                 time: ListItemData.timeLabel
                 authorImageSource: ListItemData.avatarUri

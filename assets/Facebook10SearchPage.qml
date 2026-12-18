@@ -35,7 +35,7 @@ Container {
 
     SearchBar {
         id: bar
-        queryHintText: "Tìm trên Facebook"
+        queryHintText: "Search Facebook"
         onQueryChanging: {
             debounce.stop();
             debounce.start();

@@ -1,5 +1,5 @@
 1
-1326
+1338
 1080x1920/DisplayDimensions.qml
 1080x1920/images/splash_landscape.png
 1080x1920/images/splash_portrait.png
@@ -30,12 +30,16 @@ a11y/A11yStoryHeader.qml
 constants.js
 ConstantsManager.qml
 ConversionUtility.qml
+Facebook10Composer.qml
+Facebook10ComposerLite.qml
 Facebook10Diag.qml
 Facebook10EntitySheet.qml
+Facebook10Entry.qml
 Facebook10Feed.qml
 Facebook10FeedList.qml
 Facebook10GroupsPage.qml
 Facebook10Login.qml
+Facebook10Messages.qml
 Facebook10Notifs.qml
 Facebook10PostDetail.qml
 Facebook10SearchPage.qml
@@ -812,6 +816,12 @@ images/login/login_button.amd
 images/login/login_button.png
 images/login/login_button_pressed.amd
 images/login/login_button_pressed.png
+images/login/login_entry_bottom.amd
+images/login/login_entry_bottom.png
+images/login/login_entry_single.amd
+images/login/login_entry_single.png
+images/login/login_entry_top.amd
+images/login/login_entry_top.png
 images/login/login_text_background.amd
 images/login/login_text_background.png
 images/login/logo.png
@@ -1224,6 +1234,8 @@ qml/messages/BaseMessage.qml
 qml/messages/BaseThreadItem.qml
 qml/messages/Composer.qml
 qml/messages/ComposerBar.qml
+qml/messages/EmojiKeyboard.qml
+qml/messages/EmojiTab.qml
 qml/messages/info/MessagesButtonBar.qml
 qml/messages/info/MessagesContactInfo.qml
 qml/messages/MessageAttachmentsView.qml

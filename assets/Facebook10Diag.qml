@@ -7,8 +7,8 @@ Container {
     property string loginFlow: "ios"
     signal flowSelected(string flow)
 
-    property string pingInfo: "chưa gọi"
-    property string statusInfo: "chưa gọi"
+    property string pingInfo: "not called"
+    property string statusInfo: "not called"
     property string outText: ""
     property int sampleIdx: 0
     property variant sampleList: [
@@ -28,20 +28,20 @@ Container {
     function doExport() { outText = fbcore.exportLog(); }
 
     function saveSamples() {
-        outText = "Đang lấy mẫu API (cần đã đăng nhập)...\n";
+        outText = "Sampling the API (sign-in required)...\n";
         sampleIdx = 0;
         nextSample();
     }
 
     function nextSample() {
         if (sampleIdx >= sampleList.length) {
-            outText += "\nXong. Gửi các file sample_*.json ở trên cho tôi.";
+            outText += "\nDone. Send the sample_*.json files listed above.";
             return;
         }
         var it = sampleList[sampleIdx];
         Api.get(fbcore.port, it[1], function(r, s, t) {
             var rep = fbcore.saveText("sample_" + it[0] + ".json", "HTTP " + s + "\n" + t);
-            outText += "[" + it[0] + "] HTTP " + s + ", " + String(t).length + " ký tự\n" + rep;
+            outText += "[" + it[0] + "] HTTP " + s + ", " + String(t).length + " characters\n" + rep;
             sampleIdx = sampleIdx + 1;
             nextSample();
         });
@@ -54,26 +54,26 @@ Container {
             topPadding: 20
             bottomPadding: 30
 
-            Label { text: "Luồng đăng nhập"; textStyle.fontWeight: FontWeight.Bold }
+            Label { text: "Sign-in flow"; textStyle.fontWeight: FontWeight.Bold }
             SegmentedControl {
                 selectedIndex: diag.loginFlow === "android" ? 1 : 0
-                Option { text: "iOS (mặc định)" }
-                Option { text: "Android (dự phòng)" }
+                Option { text: "iOS (default)" }
+                Option { text: "Android (fallback)" }
                 onSelectedIndexChanged: diag.flowSelected(selectedIndex === 1 ? "android" : "ios")
             }
 
             Divider {}
             Label { text: "fbcore: " + fbcore.state; multiline: true; textStyle.fontWeight: FontWeight.Bold }
-            Label { text: "Lỗi gần nhất: " + fbcore.lastError; multiline: true; textStyle.fontSize: FontSize.Small }
+            Label { text: "Last error: " + fbcore.lastError; multiline: true; textStyle.fontSize: FontSize.Small }
             Label { text: "/api/ping: " + diag.pingInfo; multiline: true; textStyle.fontSize: FontSize.XSmall }
             Label { text: "/api/status: " + diag.statusInfo; multiline: true; textStyle.fontSize: FontSize.XSmall }
-            Label { text: "Bản dịch: " + fbcore.translatorInfo; multiline: true; textStyle.fontSize: FontSize.XSmall }
-            Button { text: "Kiểm tra lại"; onClicked: diag.probe() }
+            Label { text: "Translation: " + fbcore.translatorInfo; multiline: true; textStyle.fontSize: FontSize.XSmall }
+            Button { text: "Check again"; onClicked: diag.probe() }
 
             Divider {}
-            Button { text: "Xuất log ra file"; onClicked: diag.doExport() }
-            Button { text: "Lưu mẫu API ra file"; onClicked: diag.saveSamples() }
-            Button { text: "Khởi động lại fbcore"; onClicked: fbcore.restart() }
+            Button { text: "Export log to file"; onClicked: diag.doExport() }
+            Button { text: "Save API samples"; onClicked: diag.saveSamples() }
+            Button { text: "Restart fbcore"; onClicked: fbcore.restart() }
             Label { text: diag.outText; multiline: true; visible: diag.outText.length > 0; textStyle.fontSize: FontSize.XSmall }
         }
     }

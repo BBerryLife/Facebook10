@@ -1,6 +1,11 @@
 #ifndef ApplicationUI_HPP_
 #define ApplicationUI_HPP_
 
+#include <bb/cascades/Control>
+#include <bb/cascades/Navigation>
+#include <bb/cascades/NavigationFocusPolicy>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QObject>
 #include <QString>
 #include <QProcess>
@@ -46,7 +51,30 @@ class CompatibilityManager : public QObject
     Q_OBJECT
 public:
     explicit CompatibilityManager(QObject *parent = 0) : QObject(parent) {}
-    Q_INVOKABLE void setFocusable(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
+    // Giữ nguyên focus (trackpad vẫn cuộn), chỉ ẩn khung highlight xanh
+    // Giống bản gốc: setFocusable(điều khiển, bật/tắt). Bản trước bỏ trống hàm này nên cả thẻ bài
+    // viết nhận focus và bị tô xanh. Ở đây chỉ chạm vào chính điều khiển đó, không duyệt cây.
+    Q_INVOKABLE void setFocusable(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant())
+    {
+        Q_UNUSED(c);
+        bb::cascades::Control *ctl = qobject_cast<bb::cascades::Control *>(a.value<QObject *>());
+        if (!ctl)
+            return;
+        const bool on = b.isValid() ? b.toBool() : true;
+        ctl->navigation()->setFocusPolicy(on ? bb::cascades::NavigationFocusPolicy::Focusable : bb::cascades::NavigationFocusPolicy::NotFocusable);
+        ctl->navigation()->setDefaultHighlightEnabled(false);
+    }
+    Q_INVOKABLE void hideHighlight(QObject *root)
+    {
+        if (!root)
+            return;
+        QList<bb::cascades::Control *> list = root->findChildren<bb::cascades::Control *>();
+        bb::cascades::Control *self = qobject_cast<bb::cascades::Control *>(root);
+        if (self)
+            list.append(self);
+        for (int i = 0; i < list.size(); ++i)
+            list.at(i)->navigation()->setDefaultHighlightEnabled(false);
+    }
     Q_INVOKABLE void setLocallyFocused(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
     Q_INVOKABLE void setDefaultHighlightEnabled(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
     Q_INVOKABLE void emitSignalOnBackKey(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); }
@@ -73,6 +101,33 @@ public:
         return o->setProperty("imageSource", QUrl(source));
     }
     Q_INVOKABLE QVariant getHighlightPrimaryColor(const QVariant &a = QVariant(), const QVariant &b = QVariant(), const QVariant &c = QVariant()) { Q_UNUSED(a); Q_UNUSED(b); Q_UNUSED(c); return QVariant(); }
+};
+
+// Kiểu mà ComposerBar gốc cần; bàn phím hệ thống tự hiện khi ô nhập có focus
+class KeyboardBpsEventHandler : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(int height READ height CONSTANT)
+    Q_PROPERTY(bool isPhysicalKeyboardDevice READ isPhysicalKeyboardDevice CONSTANT)
+public:
+    explicit KeyboardBpsEventHandler(QObject *parent = 0) : QObject(parent) {}
+    int height() const { return 0; }
+    bool isPhysicalKeyboardDevice() const { return true; }
+public slots:
+    void showKeyboard() {}
+    void hideKeyboard() {}
+signals:
+    void keyboardShown();
+    void keyboardHidden();
+};
+
+// Kiểu mà PhotoThumbnail gốc cần. Chat chưa đính kèm nhiều ảnh nên trả về rỗng.
+class ThumbnailGenerator : public QObject
+{
+    Q_OBJECT
+public:
+    explicit ThumbnailGenerator(QObject *parent = 0) : QObject(parent) {}
+    Q_INVOKABLE QVariant makeThumbnail(const QString &url) const { Q_UNUSED(url); return QVariant(); }
 };
 
 /*!
@@ -105,6 +160,14 @@ public:
     QString dataDir() const { return m_dataDir; }
     QString logDir() const { return m_logDir; }
 
+    // Messenger: daemon Go của MessengerX, chỉ chạy khi mở Tin nhắn
+    Q_INVOKABLE QString fileInfo(const QString &path) const;
+    // Lấy cookie datr từ facebook.com (Messenger bắt buộc có datr, người dùng không phải nhập)
+    Q_INVOKABLE void fetchDatr();
+    Q_INVOKABLE void msgStart();
+    Q_INVOKABLE void msgStop();
+    Q_INVOKABLE QString msgToken() const;
+    Q_INVOKABLE QVariantMap msgCookies() const;
     Q_INVOKABLE void start();
     Q_INVOKABLE void stop();
     Q_INVOKABLE void restart();
@@ -117,6 +180,7 @@ public:
 signals:
     void stateChanged();
     void tick();
+    void datrReady(const QString &datr);
 
 private slots:
     void onStarted();
@@ -133,6 +197,13 @@ private:
 
     QProcess *m_process;
     QProcess *m_loginProc;
+    QProcess *m_msgProc;
+    QNetworkAccessManager *m_net;
+    int m_datrHops;
+private slots:
+    void onDatrReply();
+private:
+    void requestDatr(const QUrl &url);
     QTimer *m_restartTimer;
     QTimer *m_tickTimer;
     QString m_state;

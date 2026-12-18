@@ -29,7 +29,7 @@ Container {
         Api.get(fbcore.port, path, function(r, s) {
             loading = false;
             if (!r || !r.ok) {
-                errorMsg = (r && r.error) ? r.error : ("Không tải được danh sách nhóm (HTTP " + s + ").");
+                errorMsg = (r && r.error) ? r.error : ("Could not load groups (HTTP " + s + ").");
                 return;
             }
             loaded = true;
@@ -40,14 +40,14 @@ Container {
                 var g = groups[i];
                 if (!g) continue;
                 rows.push({
-                    "name": g.name ? g.name : "Nhóm",
+                    "name": g.name ? g.name : "Group",
                     "url": g.url ? g.url : "",
                     "gid": g.id ? ("" + g.id) : "",
-                    "subtitle": g.subtitle ? g.subtitle : ""
+                    "subtitle": g.subtitle ? ("" + g.subtitle).replace("Hoạt động", "Active") : ""
                 });
             }
             if (rows.length > 0) model.append(rows);
-            else errorMsg = "Bạn chưa tham gia nhóm nào (hoặc lõi chưa lấy được danh sách).";
+            else errorMsg = "No groups yet (or the list could not be fetched).";
         });
     }
 

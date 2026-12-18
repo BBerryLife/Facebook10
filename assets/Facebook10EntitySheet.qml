@@ -19,7 +19,7 @@ Sheet {
     // info: { id, url, name, avatar, self }
     function setupProfile(info) {
         var isMe = (info.id === "me") || !!info.self;
-        pageTitle = info.name ? info.name : (isMe ? "Hồ sơ của tôi" : "Hồ sơ");
+        pageTitle = info.name ? info.name : (isMe ? "My profile" : "Profile");
         infoName = info.name ? info.name : "";
         feed.endpoint = "profile";
         feed.itemsKey = "posts";
@@ -32,7 +32,7 @@ Sheet {
 
     // g: { id, url, name, subtitle }
     function setupGroup(g) {
-        pageTitle = g.name ? g.name : "Nhóm";
+        pageTitle = g.name ? g.name : "Group";
         infoName = g.name ? g.name : "";
         infoLine = g.subtitle ? g.subtitle : "";
         feed.endpoint = "page";
@@ -45,7 +45,7 @@ Sheet {
 
     function applyMeta(m) {
         if (!m) return;
-        if (m.name && m.name !== "Facebook" && m.name !== "Nhóm") {
+        if (m.name && m.name !== "Facebook" && m.name !== "Group") {
             infoName = "" + m.name;
             pageTitle = infoName;
         }
@@ -72,7 +72,7 @@ Sheet {
         titleBar: TitleBar {
             title: sheet.pageTitle
             dismissAction: ActionItem {
-                title: "Đóng"
+                title: "Close"
                 onTriggered: sheet.close()
             }
         }

@@ -58,12 +58,16 @@ config_pri_assets {
         $$quote($$BASEDIR/assets/768x1280/layoutConstants.js) \
         $$quote($$BASEDIR/assets/ConstantsManager.qml) \
         $$quote($$BASEDIR/assets/ConversionUtility.qml) \
+        $$quote($$BASEDIR/assets/Facebook10Composer.qml) \
+        $$quote($$BASEDIR/assets/Facebook10ComposerLite.qml) \
         $$quote($$BASEDIR/assets/Facebook10Diag.qml) \
         $$quote($$BASEDIR/assets/Facebook10EntitySheet.qml) \
+        $$quote($$BASEDIR/assets/Facebook10Entry.qml) \
         $$quote($$BASEDIR/assets/Facebook10Feed.qml) \
         $$quote($$BASEDIR/assets/Facebook10FeedList.qml) \
         $$quote($$BASEDIR/assets/Facebook10GroupsPage.qml) \
         $$quote($$BASEDIR/assets/Facebook10Login.qml) \
+        $$quote($$BASEDIR/assets/Facebook10Messages.qml) \
         $$quote($$BASEDIR/assets/Facebook10Notifs.qml) \
         $$quote($$BASEDIR/assets/Facebook10PostDetail.qml) \
         $$quote($$BASEDIR/assets/Facebook10SearchPage.qml) \
@@ -858,6 +862,12 @@ config_pri_assets {
         $$quote($$BASEDIR/assets/images/login/login_button.png) \
         $$quote($$BASEDIR/assets/images/login/login_button_pressed.amd) \
         $$quote($$BASEDIR/assets/images/login/login_button_pressed.png) \
+        $$quote($$BASEDIR/assets/images/login/login_entry_bottom.amd) \
+        $$quote($$BASEDIR/assets/images/login/login_entry_bottom.png) \
+        $$quote($$BASEDIR/assets/images/login/login_entry_single.amd) \
+        $$quote($$BASEDIR/assets/images/login/login_entry_single.png) \
+        $$quote($$BASEDIR/assets/images/login/login_entry_top.amd) \
+        $$quote($$BASEDIR/assets/images/login/login_entry_top.png) \
         $$quote($$BASEDIR/assets/images/login/login_text_background.amd) \
         $$quote($$BASEDIR/assets/images/login/login_text_background.png) \
         $$quote($$BASEDIR/assets/images/login/logo.png) \
@@ -1269,6 +1279,8 @@ config_pri_assets {
         $$quote($$BASEDIR/assets/qml/messages/BaseThreadItem.qml) \
         $$quote($$BASEDIR/assets/qml/messages/Composer.qml) \
         $$quote($$BASEDIR/assets/qml/messages/ComposerBar.qml) \
+        $$quote($$BASEDIR/assets/qml/messages/EmojiKeyboard.qml) \
+        $$quote($$BASEDIR/assets/qml/messages/EmojiTab.qml) \
         $$quote($$BASEDIR/assets/qml/messages/MessageAttachmentsView.qml) \
         $$quote($$BASEDIR/assets/qml/messages/MessageBubble.qml) \
         $$quote($$BASEDIR/assets/qml/messages/MessageDetail.qml) \

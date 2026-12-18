@@ -57,9 +57,9 @@ Sheet {
     function statsLine() {
         if (!post) return "";
         var parts = [];
-        if (post.reactions > 0) parts.push(fmtCount(post.reactions) + " lượt thích");
-        if (post.comments > 0) parts.push(fmtCount(post.comments) + " bình luận");
-        if (post.shares > 0) parts.push(fmtCount(post.shares) + " chia sẻ");
+        if (post.reactions > 0) parts.push(fmtCount(post.reactions) + " likes");
+        if (post.comments > 0) parts.push(fmtCount(post.comments) + " comments");
+        if (post.shares > 0) parts.push(fmtCount(post.shares) + " shares");
         return parts.join("  ·  ");
     }
     function photoUri(n) {
@@ -123,7 +123,7 @@ Sheet {
         Api.get(fbcore.port, "/api/comments?" + qs, function(r, s) {
             commentsLoading = false;
             if (!r || !r.ok) {
-                commentsNote = (r && r.error) ? r.error : ("Chưa tải được bình luận (HTTP " + s + ").");
+                commentsNote = (r && r.error) ? r.error : ("Could not load comments (HTTP " + s + ").");
                 fbcore.log("[detail] " + commentsNote);
                 return;
             }
@@ -131,7 +131,7 @@ Sheet {
             cursor = r.cursor ? r.cursor : "";
             hasMore = !!(r.has_more && cursor.length > 0);
             if (commentCount === 0) {
-                commentsNote = (r.note && r.note.length > 0) ? ("Chưa lấy được bình luận (" + r.note + ").") : "Bài viết này chưa có bình luận nào.";
+                commentsNote = (r.note && r.note.length > 0) ? ("Comments unavailable (" + r.note + ").") : "No comments on this post yet.";
             }
             if (commentsNote.length > 0) fbcore.log("[detail] " + commentsNote);
         });
@@ -141,9 +141,9 @@ Sheet {
 
     Page {
         titleBar: TitleBar {
-            title: "Bài viết"
+            title: "Post"
             dismissAction: ActionItem {
-                title: "Đóng"
+                title: "Close"
                 onTriggered: sheet.close()
             }
         }
@@ -198,14 +198,14 @@ Sheet {
 
                 Button {
                     visible: sheet.hasMore && !sheet.commentsLoading
-                    text: "Tải thêm bình luận"
+                    text: "Load more comments"
                     horizontalAlignment: HorizontalAlignment.Center
                     onClicked: sheet.loadComments(true)
                 }
 
                 Button {
                     visible: !sheet.hasMore && !sheet.commentsLoading && sheet.commentsNote.length > 0
-                    text: "Thử tải lại"
+                    text: "Try again"
                     horizontalAlignment: HorizontalAlignment.Center
                     onClicked: sheet.loadComments(false)
                 }

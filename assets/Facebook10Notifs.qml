@@ -33,7 +33,7 @@ Container {
         Api.get(fbcore.port, path, function(r, s) {
             loading = false;
             if (!r || !r.ok) {
-                errorMsg = (r && r.error) ? r.error : ("Không tải được thông báo (HTTP " + s + ").");
+                errorMsg = (r && r.error) ? r.error : ("Could not load notifications (HTTP " + s + ").");
                 return;
             }
             loaded = true;
@@ -58,7 +58,7 @@ Container {
             }
             if (rows.length > 0) model.append(rows);
             root.unreadCountChanged(unread);
-            if (items.length === 0) errorMsg = "Chưa có thông báo nào.";
+            if (items.length === 0) errorMsg = "No notifications yet.";
         });
     }
 

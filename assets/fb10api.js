@@ -4,6 +4,11 @@
 // done(r, status, text): r = JSON đã parse (hoặc null nếu status != 200 / không phải JSON)
 var token = "";
 var sink = null;
+var loginAt = 0;
+var feedSeen = false;
+
+function markLogin() { loginAt = new Date().getTime(); feedSeen = false; note("[timing] signed in"); }
+function firstFeedDone() { return feedSeen; }
 
 // main.qml gắn hàm ghi log (fbcore.log) vào đây; thư viện này dùng chung cho mọi file QML.
 function setSink(fn) { sink = fn; }
@@ -23,12 +28,24 @@ function request(port, method, path, body, done) {
             try { r = JSON.parse(x.responseText); } catch (e) { r = null; }
         }
         var ms = new Date().getTime() - t0;
+        if (path.indexOf("/api/feed?") === 0) {
+            var n = (r && r.items) ? r.items.length : -1;
+            note("[timing] " + path + " took " + ms + "ms, items=" + n +
+                 (loginAt > 0 ? ", " + (new Date().getTime() - loginAt) + "ms after sign-in" : ""));
+            if (n > 0) feedSeen = true;
+        }
+        // Lõi trả lỗi bằng tiếng Việt: hiển thị bản tiếng Anh, giữ bản gốc trong log
+        var rawError = (r && r.error) ? "" + r.error : "";
         var bad = (x.status !== 200) || (r === null) || (r && r.ok === false);
         if (bad || ms > 15000) {
             var why = "";
             if (r && r.error) why = " err=" + r.error;
             else if (r === null) why = " body=" + ("" + x.responseText).substr(0, 160);
             note("[api] " + method + " " + path + " -> HTTP " + x.status + " " + ms + "ms" + why);
+        }
+        if (rawError.length > 0 && /[\u00C0-\u1EF9]/.test(rawError)) {
+            r.errorRaw = rawError;
+            r.error = rawError.indexOf("Ch\u01b0a \u0111\u0103ng nh\u1eadp") >= 0 ? "Not signed in." : "The Facebook core reported an error (see the exported log).";
         }
         if (done) done(r, x.status, x.responseText);
     };

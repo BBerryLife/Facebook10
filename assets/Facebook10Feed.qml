@@ -20,8 +20,11 @@ Container {
     property int gen: 0
     property int mediaSeq: 0
     property int mediaPending: 0
+    property int pollBudget: 0
     property bool mediaPolling: false
-    property int batchSize: 10
+    property int batchSize: 8
+    property bool scrolling: false
+    property variant queued: []
     // Trang dùng chung cho Bảng tin / Video / Nhóm
     property string endpoint: "feed"      // feed | videos | groups
     property string itemsKey: "items"     // groups trả bài trong "posts"
@@ -57,10 +60,10 @@ Container {
     }
     function statsLine(r, c, s, rx) {
         var parts = [];
-        if (r > 0) parts.push(fmtCount(r) + " lượt thích");
-        else if (rx > 0) parts.push("1 lượt thích");
-        if (c > 0) parts.push(fmtCount(c) + " bình luận");
-        if (s > 0) parts.push(fmtCount(s) + " chia sẻ");
+        if (r > 0) parts.push(fmtCount(r) + " likes");
+        else if (rx > 0) parts.push("1 like");
+        if (c > 0) parts.push(fmtCount(c) + " comments");
+        if (s > 0) parts.push(fmtCount(s) + " shares");
         return parts.join("  ·  ");
     }
 
@@ -91,12 +94,15 @@ Container {
         if (total === 0 && (first.length > 0 || (it && it.image_url))) total = 1;
         var hasImage = (first.length > 0) || total > 0 || hasVideo;
         var imageUri = first.length > 0 ? toUri(first) : "asset:///images/albumPlaceholder.png";
-        var extra = (total > 1) ? ("+" + (total - 1) + " ảnh") : "";
+        var extra = (total > 1) ? ("+" + (total - 1) + " photos") : "";
 
         var reacts = (it && it.reactions > 0) ? it.reactions : 0;
         var comms = (it && it.comments > 0) ? it.comments : 0;
         var shares = (it && it.shares > 0) ? it.shares : 0;
         var rx = (it && typeof it.viewer_reaction === "number" && it.viewer_reaction > 0) ? it.viewer_reaction : ((it && it.viewer_liked) ? 1 : 0);
+
+        // Chữ quá dài làm Label dựng chậm: cắt trên bảng tin, chi tiết bài vẫn đủ
+        if (text.length > 400) text = text.substr(0, 400) + "… See more";
 
         var pid = (it && it.id) ? ("" + it.id) : "";
         if (pid.length > 0) rawMap[pid] = it;
@@ -155,6 +161,7 @@ Container {
     // ---------- Nạp dữ liệu ----------
     function reset() {
         gen = gen + 1;
+        queued = [];
         feedModel.clear();
         idxMap = ({});
         rawMap = ({});
@@ -194,12 +201,12 @@ Container {
             if (pulling) { pulling = false; list.updateFinished(); }
             if (!isMore) loaded = true;
             if (!r) {
-                errorMsg = "Không nhận được phản hồi từ lõi (HTTP " + s + ").";
+                errorMsg = "No response from the core (HTTP " + s + ").";
                 return;
             }
             if (!r.ok) {
-                errorMsg = r.error ? r.error : "Không tải được Bảng tin.";
-                if (r.error && ("" + r.error).indexOf("Chưa đăng nhập") >= 0) root.sessionLost();
+                errorMsg = r.error ? r.error : "Could not load News Feed.";
+                if (r.error === "Not signed in.") root.sessionLost();
                 return;
             }
             hasMore = !!r.has_more;
@@ -212,17 +219,40 @@ Container {
                 appendNew(arr);
             } else {
                 fillAll(arr);
+                diagImages();
             }
             mediaPending = (typeof r.media_pending === "number" && r.media_pending > 0) ? r.media_pending : 0;
+            // fbcore có thể báo 0 khi ảnh vẫn đang tải nền: vẫn hỏi thăm một lúc (~80 giây)
+            pollBudget = 40;
             if (!isMore && feedModel.size() === 0) {
-                errorMsg = "Bảng tin đang trống. Kéo xuống để làm mới sau vài giây.";
+                errorMsg = "Facebook returned no posts. Pull down to retry, or sign out and in again.";
+                Api.get(fbcore.port, "/api/status", function(st) {
+                    if (st) fbcore.log("[feed] empty; cookies=" + (st.cookie_keys ? st.cookie_keys.join(",") : "?") +
+                                       " dtsg=" + (st.caps ? st.caps.has_dtsg : "?") + " docids=" + (st.caps ? st.caps.total_doc_ids : "?"));
+                });
             }
         });
     }
 
+    // Chẩn đoán ảnh: file lõi đã tải có đọc và giải mã được không
+    function diagImages() {
+        var n = Math.min(3, feedModel.size());
+        for (var i = 0; i < n; i++) {
+            var row = feedModel.value(i);
+            var uris = [row.avatarUri, row.imageUri];
+            for (var k = 0; k < 2; k++) {
+                var u = "" + uris[k];
+                if (u.indexOf("file://") !== 0) { fbcore.log("[img] row " + i + (k ? " photo" : " avatar") + " placeholder"); continue; }
+                fbcore.log("[img] row " + i + (k ? " photo " : " avatar ") + fbcore.fileInfo(u));
+                if (i === 0 && k === 0) tracker.imageSource = u;
+            }
+        }
+    }
+
     // Ảnh được lõi tải về dần: hỏi trạng thái và cập nhật các bài tương ứng
     function pollMedia() {
-        if (!loaded || mediaPending <= 0 || mediaPolling || !root.visible) return;
+        if (!loaded || (mediaPending <= 0 && pollBudget <= 0) || mediaPolling || !root.visible) return;
+        if (pollBudget > 0) pollBudget = pollBudget - 1;
         mediaPolling = true;
         var myGen = gen;
         Api.get(fbcore.port, "/api/media/status?stream=" + stream + "&since=" + mediaSeq, function(r, s) {
@@ -230,12 +260,26 @@ Container {
             if (myGen !== gen) return;
             if (!r || !r.ok) {
                 mediaPending = 0;
+                pollBudget = 0;
                 return;
             }
             if (typeof r.seq === "number" && r.seq > mediaSeq) mediaSeq = r.seq;
             mediaPending = (typeof r.pending === "number" && r.pending > 0) ? r.pending : 0;
-            if (r.updates && r.updates.length > 0) patchMedia(r.updates);
+            if (r.updates && r.updates.length > 0) {
+                fbcore.log("[media] " + stream + " updates=" + r.updates.length + " seq=" + mediaSeq + " pending=" + mediaPending);
+                pollBudget = 40;
+                queued = queued.concat(r.updates);
+                flushMedia();
+            }
         });
+    }
+
+    // Không thay dòng trong lúc đang cuộn (nguyên nhân gây khựng)
+    function flushMedia() {
+        if (scrolling || queued.length === 0) return;
+        var q = queued;
+        queued = [];
+        patchMedia(q);
     }
 
     function patchMedia(updates) {
@@ -259,7 +303,10 @@ Container {
                 }
                 raw.images_local = merged;
             }
-            feedModel.replace(idx, normalize(raw));
+            var row = normalize(raw);
+            var cur = feedModel.value(idx);
+            if (cur && cur.imageUri === row.imageUri && cur.avatarUri === row.avatarUri && cur.extraText === row.extraText) continue;
+            feedModel.replace(idx, row);
         }
     }
 
@@ -316,7 +363,7 @@ Container {
             }
             var i3 = indexOfPost(postId);
             if (i3 >= 0) feedModel.replace(i3, normalize(oldRaw));
-            toast.body = (r && r.error) ? r.error : ("Chưa gửi được lượt thích (HTTP " + s + ").");
+            toast.body = (r && r.error) ? r.error : ("Like was not sent (HTTP " + s + ").");
             fbcore.log("[toast] " + toast.body);
             toast.show();
         });
@@ -333,6 +380,13 @@ Container {
             root.load("refresh");
         }
         onMoreRequested: root.load("more")
+        onScrollingStateChanged: {
+            root.scrolling = active;
+            if (!active) root.flushMedia();
+        }
+        onNearEnd: {
+            if (index >= feedModel.size() - 4) root.load("more");
+        }
         onStoryOpened: root.openPost(postId)
         onAuthorOpened: root.openAuthor(postId)
         onMediaOpened: root.openMedia(postId)
@@ -361,7 +415,7 @@ Container {
             horizontalAlignment: HorizontalAlignment.Center
         }
         Button {
-            text: "Thử lại"
+            text: "Retry"
             horizontalAlignment: HorizontalAlignment.Center
             onClicked: root.load(root.loaded ? "refresh" : "init")
         }
@@ -369,6 +423,12 @@ Container {
 
     attachedObjects: [
         ArrayDataModel { id: feedModel },
+        ImageTracker {
+            id: tracker
+            onStateChanged: {
+                fbcore.log("[img] decode state=" + state + " size=" + width + "x" + height + " (Loaded=" + ResourceState.Loaded + ")");
+            }
+        },
         SystemToast { id: toast }
     ]
 

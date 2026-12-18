@@ -28,6 +28,12 @@ Container {
     property string stepType: ""
     property string stepInstr: ""
     property string stepFieldId: ""
+    property string stepId: ""
+    property bool stepIsCode: false
+    property bool userPickedMethod: false
+    property bool autoCancelled: false
+    property bool resending: false
+    property string lastMethod: ""
     property string stepFieldLabel: ""
     property bool stepSecret: false
     property bool stepCanCancel: false
@@ -73,9 +79,15 @@ Container {
                 visible: root.stepType === "" && !root.busy && !root.cookieMode
                 horizontalAlignment: HorizontalAlignment.Fill
 
-                LoginEntry {
+                Facebook10Entry {
                     id: entry
-                    horizontalAlignment: HorizontalAlignment.Fill
+                    property alias email: entry.text1
+                    property alias password: entry.text2
+                    hint1: "Email"
+                    hint2: "Password"
+                    mode1: TextFieldInputMode.EmailAddress
+                    mode2: TextFieldInputMode.Password
+                    onSubmitted: root.start()
                 }
                 LoginButton {
                     horizontalAlignment: HorizontalAlignment.Center
@@ -83,7 +95,7 @@ Container {
                     onClicked: root.start()
                 }
                 LoginButton {
-                    title: "Đăng nhập bằng cookie"
+                    title: "Sign in with cookies"
                     horizontalAlignment: HorizontalAlignment.Center
                     topMargin: 20
                     onClicked: { root.errorMsg = ""; root.cookieMode = true; }
@@ -96,46 +108,33 @@ Container {
                 horizontalAlignment: HorizontalAlignment.Fill
 
                 Label {
-                    text: "Nhập hai giá trị cookie của tài khoản, lấy từ trình duyệt đã đăng nhập facebook.com (chỉ dán phần giá trị, không cần gõ c_user= hay xs=)."
+                    text: "Paste the c_user and xs values from a signed-in browser."
                     multiline: true
                     textStyle.color: Color.White
+                    textStyle.textAlign: TextAlign.Center
+                    horizontalAlignment: HorizontalAlignment.Center
+                    bottomMargin: 20
                 }
-                TextField {
-                    id: cookieUserField
-                    hintText: "c_user"
-                    topMargin: 20
-                    inputMode: TextFieldInputMode.Default
-                    input.submitKey: SubmitKey.Next
-                }
-                TextField {
-                    id: cookieXsField
-                    hintText: "xs"
-                    topMargin: 20
-                    inputMode: TextFieldInputMode.Default
-                    input.submitKey: SubmitKey.Next
-                }
-                TextField {
-                    id: cookieDatrField
-                    hintText: "datr (không bắt buộc)"
-                    topMargin: 20
-                    inputMode: TextFieldInputMode.Default
-                    input.submitKey: SubmitKey.Submit
-                    input.onSubmitted: root.submitCookie()
+                Facebook10Entry {
+                    id: cookieEntry
+                    hint1: "c_user"
+                    hint2: "xs"
+                    onSubmitted: root.submitCookie()
                 }
                 LoginButton {
-                    title: "Lưu cookie"
+                    title: "Save cookies"
                     horizontalAlignment: HorizontalAlignment.Center
                     topMargin: 20
                     onClicked: root.submitCookie()
                 }
                 LoginButton {
-                    title: "Nhập từ cookie.txt"
+                    title: "Import from cookie.txt"
                     horizontalAlignment: HorizontalAlignment.Center
                     topMargin: 20
                     onClicked: root.importCookieFile()
                 }
                 LoginButton {
-                    title: "Quay lại"
+                    title: "Back"
                     horizontalAlignment: HorizontalAlignment.Center
                     topMargin: 20
                     onClicked: { root.errorMsg = ""; root.cookieMode = false; }
@@ -152,19 +151,27 @@ Container {
                     multiline: true
                     textStyle.color: Color.White
                 }
-                TextField {
-                    id: stepField
+                Facebook10Entry {
+                    id: stepEntry
                     visible: root.stepType === "user_input" && root.opt0.length === 0
-                    hintText: root.stepFieldLabel
-                    inputMode: root.stepSecret ? TextFieldInputMode.Password : TextFieldInputMode.Default
-                    topMargin: 20
+                    hint1: root.stepFieldLabel
+                    digitsOnly: root.stepIsCode
+                    mode1: root.stepIsCode ? TextFieldInputMode.NumbersAndPunctuation : (root.stepSecret ? TextFieldInputMode.Password : TextFieldInputMode.Default)
+                    onSubmitted: root.submitStep(stepEntry.text1)
                 }
                 LoginButton {
                     visible: root.stepType === "user_input" && root.opt0.length === 0
-                    title: "Tiếp tục"
+                    title: "Continue"
                     horizontalAlignment: HorizontalAlignment.Center
                     topMargin: 20
-                    onClicked: root.submitStep(stepField.text)
+                    onClicked: root.submitStep(stepEntry.text1)
+                }
+                LoginButton {
+                    visible: root.stepIsCode && root.stepType === "user_input" && root.opt0.length === 0
+                    title: "Resend code"
+                    horizontalAlignment: HorizontalAlignment.Center
+                    topMargin: 20
+                    onClicked: root.resendCode()
                 }
                 LoginButton {
                     visible: root.opt0.length > 0
@@ -196,14 +203,14 @@ Container {
                 }
                 LoginButton {
                     visible: root.stepType === "display_and_wait"
-                    title: "Tôi đã phê duyệt, kiểm tra lại"
+                    title: "I approved it, check again"
                     horizontalAlignment: HorizontalAlignment.Center
                     topMargin: 20
                     onClicked: root.waitStep()
                 }
                 LoginButton {
                     visible: root.stepCanCancel
-                    title: "Quay lại"
+                    title: "Back"
                     horizontalAlignment: HorizontalAlignment.Center
                     topMargin: 20
                     onClicked: root.cancelStep()
@@ -228,17 +235,11 @@ Container {
                 text: root.errorMsg
                 multiline: true
                 textStyle.color: Color.create("#ffd0d0")
+                textStyle.textAlign: TextAlign.Center
+                horizontalAlignment: HorizontalAlignment.Center
                 topMargin: 30
             }
 
-            Label {
-                text: "Vuốt từ cạnh trên màn hình xuống để mở Cài đặt."
-                multiline: true
-                textStyle.color: Color.create("#c8d4ee")
-                textStyle.fontSize: FontSize.XSmall
-                horizontalAlignment: HorizontalAlignment.Center
-                topMargin: 40
-            }
         }
     }
 
@@ -289,37 +290,46 @@ Container {
     }
 
     function submitCookie() {
-        var rawIn = trim(cookieUserField.text);
-        var raw = "";
+        var rawIn = trim(cookieEntry.text1);
+        var u = "", x = "", pasted = "";
         // Nếu người dùng dán nguyên chuỗi cookie vào ô c_user thì dùng luôn
         if (rawIn.indexOf("xs=") >= 0 && rawIn.indexOf("c_user=") >= 0) {
-            raw = rawIn;
+            pasted = rawIn;
         } else {
-            var u = cleanCookieValue(cookieUserField.text, "c_user");
-            var x = cleanCookieValue(cookieXsField.text, "xs");
-            var d = cleanCookieValue(cookieDatrField.text, "datr");
+            u = cleanCookieValue(cookieEntry.text1, "c_user");
+            x = cleanCookieValue(cookieEntry.text2, "xs");
             if (u.length === 0 || x.length === 0) {
-                errorMsg = "Vui lòng nhập đủ c_user và xs.";
+                errorMsg = "Please enter both c_user and xs.";
                 return;
             }
-            raw = "c_user=" + u + "; xs=" + x;
-            if (d.length > 0) raw += "; datr=" + d;
         }
         errorMsg = ""; busy = true;
-        Api.post(fbcore.port, "/api/login/cookie", { "raw": raw }, function(r, s, t) {
-            busy = false;
-            root.cookieTrace("/api/login/cookie", s, r, t);
-            if (r && r.ok) {
-                cookieUserField.text = "";
-                cookieXsField.text = "";
-                cookieDatrField.text = "";
-                cookieMode = false;
-                errorMsg = "";
-                loggedIn();
-            } else {
-                errorMsg = (r && r.error) ? r.error : "Không lưu được cookie.";
-            }
-        });
+        // Messenger và Facebook cần cookie datr: lấy tự động từ facebook.com
+        var send = function(datr) {
+            var raw = pasted.length > 0 ? pasted : ("c_user=" + u + "; xs=" + x);
+            if (datr.length > 0 && raw.indexOf("datr=") < 0) raw += "; datr=" + datr;
+            Api.post(fbcore.port, "/api/login/cookie", { "raw": raw }, function(r, s, t) {
+                busy = false;
+                root.cookieTrace("/api/login/cookie", s, r, t);
+                if (r && r.ok) {
+                    cookieEntry.clear();
+                    cookieMode = false;
+                    errorMsg = "";
+                    loggedIn();
+                } else {
+                    errorMsg = (r && r.error) ? r.error : "Could not save cookies.";
+                }
+            });
+        };
+        var done = false;
+        var handler = function(d) {
+            if (done) return;
+            done = true;
+            fbcore.datrReady.disconnect(handler);
+            send(d);
+        };
+        fbcore.datrReady.connect(handler);
+        fbcore.fetchDatr();
     }
 
     function importCookieFile() {
@@ -332,7 +342,7 @@ Container {
                 errorMsg = "";
                 loggedIn();
             } else {
-                errorMsg = (r && r.error) ? r.error : "Không đọc được file cookie.txt.";
+                errorMsg = (r && r.error) ? r.error : "Could not read cookie.txt.";
             }
         });
     }
@@ -340,21 +350,21 @@ Container {
     function trim(s) { return s ? String(s).replace(/^\s+|\s+$/g, "") : ""; }
 
     function clearStep() {
-        stepType = ""; stepInstr = ""; stepFieldId = ""; stepFieldLabel = "";
+        stepType = ""; stepInstr = ""; stepFieldId = ""; stepFieldLabel = ""; stepId = ""; stepIsCode = false;
         stepSecret = false; stepCanCancel = false;
         opt0 = ""; opt1 = ""; opt2 = ""; opt3 = "";
-        stepField.text = "";
+        stepEntry.clear();
     }
 
     function start() {
         var u = trim(entry.email);
         var p = entry.password ? entry.password : "";
         if (u.length === 0 || p.length === 0) {
-            errorMsg = "Vui lòng nhập email/số điện thoại và mật khẩu.";
+            errorMsg = "Please enter your email or phone number and password.";
             return;
         }
         savedUser = u; savedPass = p;
-        autoRetried = false;
+        autoRetried = false; userPickedMethod = false; autoCancelled = false; resending = false; lastMethod = "";
         currentFlow = loginFlow;
         beginFlow(currentFlow, false);
     }
@@ -375,13 +385,11 @@ Container {
     function applyStep(r) {
         if (!r) {
             busy = false; pendingUser = ""; pendingPass = "";
-            errorMsg = "Mất liên lạc với lõi fbcore.";
+            errorMsg = "Lost contact with fbcore.";
             return;
         }
         if (!r.ok) {
-            var msg = r.error ? String(r.error) : "Đăng nhập không thành công.";
-            // Luồng iOS của lõi chưa hỗ trợ một số bước (vd. mã SMS): tự thử lại bằng luồng Android một lần.
-            // Không thử lại ở bước nhập mã: lõi sẽ gửi thêm một tin nhắn mã mà vẫn lỗi như cũ.
+            var msg = r.error ? String(r.error) : "Sign-in failed.";
             var onCodeStep = (stepType === "user_input" && /code|sms|2fa/i.test(stepFieldId));
             if (currentFlow === "ios" && !autoRetried && !onCodeStep && savedUser.length > 0
                     && /unimplemented|bk\.|bloks|not supported/i.test(msg)) {
@@ -389,14 +397,13 @@ Container {
                 currentFlow = "android";
                 clearStep();
                 beginFlow("android", true);
-                errorMsg = "Luồng iOS không hỗ trợ bước này, đang thử luồng Android...";
                 return;
             }
             busy = false; pendingUser = ""; pendingPass = "";
             clearStep();
             errorMsg = msg;
             if (/unimplemented|bk\.|bloks/i.test(msg))
-                errorMsg = msg + "\n\nLõi fbcore chưa hỗ trợ bước xác thực này. Hãy dùng \"Đăng nhập bằng cookie\".";
+                errorMsg = msg + "\n\nfbcore does not support this verification step yet. Use \"Sign in with cookies\".";
             return;
         }
         if (r.done) {
@@ -431,28 +438,51 @@ Container {
         pendingUser = ""; pendingPass = "";
 
         // Bước bổ sung
+        stepId = r.step_id ? ("" + r.step_id) : "";
+        var isSmsStep = /\.(sms|whatsapp|totp|backup)/i.test(stepId) || (fields.length > 0 && /code|2fa/i.test((fields[0].id || "") + " " + (fields[0].type || "")));
+        // Facebook tự chọn SMS ngay sau mật khẩu: quay lại để người dùng chọn phương thức trước
+        if (isSmsStep && !userPickedMethod && !autoCancelled && !!r.can_cancel) {
+            autoCancelled = true;
+            fbcore.log("[login] auto-selected method skipped, showing choices");
+            cancelStep();
+            return;
+        }
         busy = false;
         stepType = r.type ? r.type : "user_input";
-        stepInstr = r.instructions ? r.instructions : (r.title ? r.title : "Vui lòng hoàn tất bước xác thực bên dưới.");
+        stepInstr = r.instructions ? r.instructions : (r.title ? r.title : "Please complete the verification step below.");
         stepCanCancel = !!r.can_cancel;
         opt0 = ""; opt1 = ""; opt2 = ""; opt3 = "";
         if (fields.length > 0) {
             var f0 = fields[0];
             stepFieldId = f0.id ? f0.id : "code";
-            stepFieldLabel = f0.name ? f0.name : (f0.label ? f0.label : "Mã xác thực");
+            stepFieldLabel = f0.name ? f0.name : (f0.label ? f0.label : "Verification code");
             stepSecret = ((f0.type || "") + "").toLowerCase().indexOf("pass") !== -1;
             if (f0.options && f0.options.length > 0) {
                 opt0 = f0.options[0];
                 if (f0.options.length > 1) opt1 = f0.options[1];
                 if (f0.options.length > 2) opt2 = f0.options[2];
                 if (f0.options.length > 3) opt3 = f0.options[3];
+                if (resending && lastMethod.length > 0) {
+                    resending = false;
+                    submitStep(lastMethod);
+                    return;
+                }
             }
+            stepIsCode = (f0.options === undefined || f0.options.length === 0) && /code|2fa|sms|otp/i.test(((f0.id || "") + " " + (f0.type || "") + " " + stepId));
         }
+    }
+
+    // Gửi lại mã: quay lại bước chọn phương thức rồi chọn lại đúng phương thức vừa dùng
+    function resendCode() {
+        if (lastMethod.length === 0) lastMethod = "";
+        resending = true;
+        cancelStep();
     }
 
     function submitStep(val) {
         var v = trim(val);
-        if (v.length === 0) { errorMsg = "Vui lòng nhập thông tin xác thực."; return; }
+        if (opt0.length > 0) { userPickedMethod = true; lastMethod = v; }
+        if (v.length === 0) { errorMsg = "Please enter the verification details."; return; }
         errorMsg = ""; busy = true;
         var payload = {};
         payload[stepFieldId] = v;

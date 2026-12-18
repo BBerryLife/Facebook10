@@ -37,7 +37,7 @@ Container {
                 SidebarListItem {
                     id: itemHome
                     gearVisible: false
-                    onCreationCompleted: { setText("Bảng tin"); root.setIcon(itemHome, "asset:///images/sidebar/newsfeedButton.png"); }
+                    onCreationCompleted: { setText("News Feed"); root.setIcon(itemHome, "asset:///images/sidebar/newsfeedButton.png"); }
                 }
                 gestureHandlers: TapHandler { onTapped: root.itemSelected("home") }
             }
@@ -55,7 +55,7 @@ Container {
                 SidebarListItem {
                     id: itemGroups
                     gearVisible: false
-                    onCreationCompleted: { setText("Nhóm của tôi"); root.setIcon(itemGroups, "asset:///images/sidebar/FBGroupSquare.png"); }
+                    onCreationCompleted: { setText("My groups"); root.setIcon(itemGroups, "asset:///images/sidebar/FBGroupSquare.png"); }
                 }
                 gestureHandlers: TapHandler { onTapped: root.itemSelected("groups") }
             }
@@ -64,7 +64,7 @@ Container {
                 SidebarListItem {
                     id: itemGroupPosts
                     gearVisible: false
-                    onCreationCompleted: { setText("Bài viết từ nhóm"); root.setIcon(itemGroupPosts, "asset:///images/sidebar/eventsButton.png"); }
+                    onCreationCompleted: { setText("Group posts"); root.setIcon(itemGroupPosts, "asset:///images/sidebar/eventsButton.png"); }
                 }
                 gestureHandlers: TapHandler { onTapped: root.itemSelected("groupposts") }
             }
@@ -73,7 +73,7 @@ Container {
                 SidebarListItem {
                     id: itemSearch
                     gearVisible: false
-                    onCreationCompleted: { setText("Tìm kiếm"); root.setIcon(itemSearch, "asset:///images/sidebar/search_icon.png"); }
+                    onCreationCompleted: { setText("Search"); root.setIcon(itemSearch, "asset:///images/sidebar/search_icon.png"); }
                 }
                 gestureHandlers: TapHandler { onTapped: root.itemSelected("search") }
             }
@@ -82,7 +82,7 @@ Container {
                 SidebarListItem {
                     id: itemMe
                     gearVisible: false
-                    onCreationCompleted: { setText("Hồ sơ của tôi"); root.setIcon(itemMe, "asset:///images/sidebar/FBPersonSquare.png"); }
+                    onCreationCompleted: { setText("My profile"); root.setIcon(itemMe, "asset:///images/sidebar/FBPersonSquare.png"); }
                 }
                 gestureHandlers: TapHandler { onTapped: root.itemSelected("me") }
             }
@@ -91,7 +91,7 @@ Container {
                 SidebarListItem {
                     id: itemTools
                     gearVisible: false
-                    onCreationCompleted: { setText("Công cụ & cài đặt"); root.setIcon(itemTools, "asset:///images/sidebar/FBBookmarkSettings.png"); }
+                    onCreationCompleted: { setText("Tools & settings"); root.setIcon(itemTools, "asset:///images/sidebar/FBBookmarkSettings.png"); }
                 }
                 gestureHandlers: TapHandler { onTapped: root.itemSelected("tools") }
             }
@@ -100,7 +100,7 @@ Container {
                 SidebarListItem {
                     id: itemLogout
                     gearVisible: false
-                    onCreationCompleted: { setText("Đăng xuất"); root.setIcon(itemLogout, "asset:///images/sidebar/logout_icon.png"); }
+                    onCreationCompleted: { setText("Log out"); root.setIcon(itemLogout, "asset:///images/sidebar/logout_icon.png"); }
                 }
                 gestureHandlers: TapHandler { onTapped: root.itemSelected("logout") }
             }
